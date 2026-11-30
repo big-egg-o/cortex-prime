@@ -75,6 +75,7 @@
         </button>
         {{/if}}
       </legend>
+      {{#if this.creationGuidance}}<p class="hint cp-creation-guidance">{{this.creationGuidance}}</p>{{/if}}
       {{#if this.shutDown}}<p class="hint cp-shut-down-note">{{ localize "CORTEX.Sheet.ShutDown.Set" }}</p>{{/if}}
       {{#if this.showSetSfx}}
       <div class="cp-set-sfx">

@@ -285,6 +285,27 @@ export function registerGameConfigBatch(quench) {
       });
 
       describe("export and import (M5 · MS-D5, MS-D6)", () => {
+        it("saves the Rating Distinctions checkbox in either direction", async () => {
+          await setGameConfig(defaultGameConfig());
+          const app = new GameConfigApp();
+          await app.render({ force: true });
+          try {
+            for ( const enabled of [true, false] ) {
+              const field = app.element.querySelector('[name="mods.ratingDistinctions.enabled"]');
+              assert.equal(field.checked, !enabled);
+              field.click();
+              await waitFor(() => app.draft.mods.ratingDistinctions.enabled === enabled);
+              assert.equal(getGameConfig().mods.ratingDistinctions.enabled, !enabled);
+              await save(app);
+              await app.render();
+              assert.equal(getGameConfig().mods.ratingDistinctions.enabled, enabled);
+            }
+          }
+          finally {
+            await app.close();
+          }
+        });
+
         it("offers Export and Import buttons", async () => {
           const app = new GameConfigApp();
           await app.render({ force: true });
@@ -301,6 +322,7 @@ export function registerGameConfigBatch(quench) {
           await setGameConfig(defaultGameConfig());
           const exported = defaultGameConfig();
           exported.traitSets[0].name = "Imported name";
+          exported.mods.ratingDistinctions.enabled = true;
           exported.traitSets = exported.traitSets.filter(set => set.id !== exported.traitSets.at(-1).id);
           exported.actorKinds = exported.actorKinds.map(kind => ({
             ...kind, traitSetIds: kind.traitSetIds.filter(id => exported.traitSets.some(set => set.id === id))
@@ -318,6 +340,7 @@ export function registerGameConfigBatch(quench) {
             assert.notEqual(getGameConfig().traitSets[0].name, "Imported name", "nothing is stored before Save");
             await save(app);
             assert.equal(getGameConfig().traitSets[0].name, "Imported name");
+            assert.isTrue(getGameConfig().mods.ratingDistinctions.enabled, "RD-06");
             assert.lengthOf(getGameConfig().traitSets, exported.traitSets.length);
             assert.deepEqual(actor.system.toObject().traits, before, "actors are never rewritten (ADR-037)");
           }

@@ -7,6 +7,13 @@
   </div>
   {{/if}}
 
+  <fieldset>
+    <legend>{{ localize "CORTEX.Config.Mods" }}</legend>
+    {{#each mods}}
+    <label class="checkbox"><input type="checkbox" name="mods.{{id}}.enabled" {{checked enabled}}>{{ localize label }}</label>
+    {{/each}}
+  </fieldset>
+
   <h3>{{ localize "CORTEX.Config.TraitSets" }}</h3>
   {{#each sets}}
   <fieldset class="cp-config-set" data-set-id="{{ this.id }}">

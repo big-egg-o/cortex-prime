@@ -17,7 +17,7 @@ import { getGameConfig, setGameConfig } from "../config/settings.mjs";
 import { pcLayoutId } from "../rules/actor-layout.mjs";
 import {
   DIE_SIZES, EXTRA_TRAIT_RULES, buildConfigExport, parseConfigExport, TRAIT_SET_FEATURES, TRAIT_SET_LISTS, TRAIT_SET_ROLES, defaultGameConfig,
-  validateGameConfig
+  MOD_IDS, modEnabled, validateGameConfig
 } from "../rules/index.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -85,6 +85,7 @@ export default class GameConfigApp extends HandlebarsApplicationMixin(Applicatio
       { type: "button", action: "save", icon: "fa-solid fa-floppy-disk", label: "CORTEX.Config.Save",
         disabled: !game.user.isGM }
     ];
+    context.mods = MOD_IDS.map(id => ({ id, enabled: modEnabled(draft, id), label: `CORTEX.Config.Mod.${id}` }));
     context.roles = TRAIT_SET_ROLES.map(value => ({ value, label: `CORTEX.Config.Role.${value}` }));
     context.lists = TRAIT_SET_LISTS.map(value => ({ value, label: `CORTEX.Config.List.${value}` }));
     context.extraTraitRules = EXTRA_TRAIT_RULES.map(value => ({ value, label: `CORTEX.Config.ExtraTraits.${value}` }));

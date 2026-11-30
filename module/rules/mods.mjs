@@ -12,7 +12,7 @@
  * mod, so the configuration app never offers a switch that does nothing (MS-D3).
  * @type {readonly string[]}
  */
-export const MOD_IDS = Object.freeze([]);
+export const MOD_IDS = Object.freeze(["ratingDistinctions"]);
 
 /** @returns {boolean} whether value is an object that isn't an array */
 function isPlainObject(value) {
@@ -25,9 +25,8 @@ function isPlainObject(value) {
  * field is fine (MS-D2).
  * @param {unknown} mods - the configuration's `mods`
  * @param {(code: string, path: string) => void} report
- * @param {readonly string[]} [modIds] - the known ids; tests pass their own
  */
-export function checkMods(mods, report, modIds = MOD_IDS) {
+export function checkMods(mods, report) {
   if ( mods === undefined ) return;
   if ( !isPlainObject(mods) ) {
     report("INVALID_GAME_CONFIG", "mods");
@@ -35,7 +34,7 @@ export function checkMods(mods, report, modIds = MOD_IDS) {
   }
   for ( const [id, entry] of Object.entries(mods) ) {
     const path = `mods.${id}`;
-    if ( !modIds.includes(id) ) report("UNKNOWN_MOD", path);
+    if ( !MOD_IDS.includes(id) ) report("UNKNOWN_MOD", path);
     else if ( !isPlainObject(entry) ) report("INVALID_GAME_CONFIG", path);
     else if ( typeof entry.enabled !== "boolean" ) report("INVALID_GAME_CONFIG", `${path}.enabled`);
   }

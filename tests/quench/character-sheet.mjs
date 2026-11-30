@@ -215,6 +215,38 @@ export function registerCharacterSheetBatch(quench) {
       let storedConfig;
 
       describe("Native sheets and reversible copies", () => {
+        it("shows creation guidance only in edit mode and preserves ratings across mod changes (RD-01, RD-02, RD-05)", async () => {
+          const config = defaultGameConfig();
+          config.traitSets[0].name = "Callings";
+          await storeConfig(config);
+          const { system } = pcSystem();
+          system.traits[DISTINCTIONS].entries = [4, 6, 10, 12].map(die => ({
+            id: newId(), name: `Calling ${die}`, dice: [die], sfx: [{ text: "Prepared", unlocked: false }]
+          }));
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Rated distinctions", type: "pc", system, flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const before = actor.system.toObject();
+          const sheet = await openSheet(actor);
+          const guidance = () => sheet.element.querySelectorAll(".cp-creation-guidance");
+          assert.lengthOf(guidance(), 0);
+          const editing = nextRender(sheet);
+          sheet.element.querySelector('[data-action="toggleEdit"]').click();
+          await editing;
+          for ( const [enabled, key] of [[false, "CoreDistinctions"], [true, "RatedDistinctions"], [false, "CoreDistinctions"]] ) {
+            if ( config.mods.ratingDistinctions.enabled !== enabled ) {
+              config.mods.ratingDistinctions.enabled = enabled;
+              const rendered = nextRender(sheet);
+              await storeConfig(config);
+              await rendered;
+            }
+            assert.lengthOf(guidance(), 1);
+            assert.equal(guidance()[0].closest("fieldset").dataset.setId, DISTINCTIONS);
+            assert.equal(guidance()[0].textContent.trim(), game.i18n.localize(`CORTEX.Sheet.Design.${key}`));
+            assert.deepEqual(actor.system.toObject(), before);
+          }
+        });
+
         it("makes a PC copy with working ratings and an independent id, leaving the classic source intact", async () => {
           const original = await createCharacter(pcSystem().system);
           const before = original.toObject();

@@ -344,6 +344,8 @@
     },
     "Sheet": {
       "Design": {
+        "CoreDistinctions": "A starting PC usually has three distinctions at d8.",
+        "RatedDistinctions": "Choose a die from d4 to d12 for each distinction. Aim for a d8 average across the set. Your game may use more than three.",
         "PcLayout": "Layout for all player characters",
         "NoPcLayout": "Choose a player-character layout in Game Configuration.",
         "PlotPoints": "Plot points",
@@ -457,6 +459,10 @@
     },
     "Config": {
       "Title": "Game configuration",
+      "Mods": "Optional mods",
+      "Mod": {
+        "ratingDistinctions": "Rating Distinctions (Handbook p. 50)"
+      },
       "MenuName": "Game configuration",
       "MenuLabel": "Configure trait sets and actor kinds",
       "MenuHint": "The trait sets this game uses and the actor kinds that bundle them. Changing them never rewrites actors.",
