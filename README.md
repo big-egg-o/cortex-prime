@@ -2,18 +2,18 @@
 
 A game system implementing the Cortex Prime rules for Foundry Virtual Tabletop **V14**.
 
-Status: early and incomplete, but playable for the basics. A GM can configure trait sets and
-actor kinds, characters have a sheet driven by that configuration, and dice pools, tests and
-contests are rolled and resolved on chat cards. Automated plot point bookkeeping, assets, complications,
-stress and optional mods are not implemented yet, and data may still change between releases.
+The development version supports configurable trait sets, PC and GMC sheets, and chat cards for
+dice pools, tests and contests. Players can settle plot point gains and spends on roll cards.
+The GM can manage the bank, review balances, and track assets and complications during play.
+The system is still in development, and world data may change between releases.
 
 ## Trying the character sheets
 
 Back up the world in Foundry Setup before opening it with this version. In a test world, use
 **Create Actor → Player character** or **GMC**. **Game Configuration → Layout for all player
 characters** selects the shared PC layout. In **Edit sheet**, a GM can add blocks to a GMC.
-Hiding a block keeps its contents, and adding it again restores them. PC plot point balances
-are recorded manually in Edit sheet. Selecting dice previews the pool's cost or gain.
+Hiding a block keeps its contents, and adding it again restores them. The PC sheet shows the
+current plot point balance. Selecting dice previews the pool's cost or gain.
 **Review pool** opens the Pool Builder for the current user.
 
 Existing characters, compendium entries, locations and unlinked tokens retain their classic sheet
