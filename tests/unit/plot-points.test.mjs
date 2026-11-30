@@ -118,6 +118,26 @@ describe("startSession (rules 2 and 3; RQ-036, RQ-037; P7)", () => {
     expect(value.players.map(p => [p.balance, p.gained])).toEqual([[1, 0], [1, 0], [1, 0], [1, 0]]);
   });
 
+  it("SP-02: adds one per assigned player to carried balances, keeping the usual bank award", () => {
+    const input = deepFreeze({ players: pcs(0, 2, 5), bank: 2, playerCount: 3, bonusRecipients: ["pc1", "pc2", "pc3"] });
+    const { value } = startSession(input);
+    expect(value.players.map(p => [p.balance, p.gained])).toEqual([[1, 1], [3, 1], [6, 1]]);
+    expect(value.bank).toBe(5);
+  });
+
+  it("SP-05: combines two players' credits on one assigned PC", () => {
+    const { value } = startSession({ players: pcs(3), bank: 0, playerCount: 2, bonusRecipients: ["pc1", "pc1"] });
+    expect(value.players).toEqual([{ actorId: "pc1", balance: 5, gained: 2 }]);
+    expect(value.bank).toBe(2);
+  });
+
+  it.each([null, false, [], ["pc1"], ["pc1", "absent"], ["pc1", "pc1"]].map(value => ({ value })))(
+    "refuses an incomplete or inconsistent bonus roster ($value)", ({ value: bonusRecipients }) => {
+      const result = startSession({ players: pcs(0, 3), bank: 2, playerCount: 2, bonusRecipients });
+      expect(result.code).toBe("INVALID_PP_INPUT");
+    }
+  );
+
   it("keeps the players in input order", () => {
     const players = [{ actorId: "zed", balance: 3 }, { actorId: "amy", balance: 0 }];
     const { value } = startSession({ players, bank: 0, playerCount: 2 });
