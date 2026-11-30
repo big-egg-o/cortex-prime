@@ -5,7 +5,7 @@
  * @module apps/plot-points-app
  */
 
-import { changePlotPoints, getBank, holdsPlotPoints, sessionCharacters, startPlotPointSession } from "../plot-points/accounts.mjs";
+import { changePlotPoints, getBank, holdsPlotPoints, sessionCharacters, sessionPlayers, startPlotPointSession } from "../plot-points/accounts.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -45,11 +45,12 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
   /** @override */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    const assigned = new Set(sessionCharacters().map(a => a.id));
+    const players = sessionPlayers();
+    const assigned = new Set(sessionCharacters(players).map(a => a.id));
     const pcs = game.actors.filter(holdsPlotPoints)
       .map(a => ({ id: a.id, name: a.name, balance: a.system.plotPoints, assigned: assigned.has(a.id) }))
       .sort((a, b) => (b.assigned - a.assigned) || a.name.localeCompare(b.name));
-    return Object.assign(context, { bank: getBank(), pcs, playerCount: assigned.size });
+    return Object.assign(context, { bank: getBank(), pcs, playerCount: players.length });
   }
 
   /** Renders the open window again after any balance changed. */

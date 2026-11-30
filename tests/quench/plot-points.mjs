@@ -8,7 +8,7 @@
  */
 
 import {
-  BANK_SETTING, changePlotPoints, getBank, payerFor, sessionCharacters, startPlotPointSession
+  BANK_SETTING, changePlotPoints, getBank, payerFor, startPlotPointSession
 } from "../../module/plot-points/accounts.mjs";
 import { rollPpData, settleRollPp, storedLines } from "../../module/plot-points/roll-pp.mjs";
 import PlotPointsApp from "../../module/apps/plot-points-app.mjs";
@@ -177,7 +177,7 @@ export function registerPlotPointsBatch(quench) {
           await player.update({ character: pc.id });
           try {
             await game.settings.set(SYSTEM_ID, BANK_SETTING, 1);
-            const expectedPlayers = sessionCharacters().length;
+            const expectedPlayers = game.users.filter(u => !u.isGM && u.character?.type === "pc").length;
             const result = await startPlotPointSession();
             assert.isTrue(result.ok);
             assert.equal(pc.system.plotPoints, 1);
@@ -418,6 +418,25 @@ export function registerPlotPointsBatch(quench) {
       });
 
       describe("the GM's overview and the sheet", () => {
+        it("counts two players sharing one PC in the bank preview, with one row for the PC", async function() {
+          const players = game.users.filter(u => !u.isGM).slice(0, 2);
+          if ( players.length < 2 ) return this.skip();
+          const UserDocument = getDocumentClass("User");
+          const previous = players.map(u => ({ _id: u.id, character: u.character?.id ?? null }));
+          const pc = await createPc(1, "shared");
+          try {
+            await UserDocument.updateDocuments(players.map(u => ({ _id: u.id, character: pc.id })));
+            const app = await PlotPointsApp.open();
+            const playerCount = game.users.filter(u => !u.isGM && u.character?.type === "pc").length;
+            const preview = game.i18n.format("CORTEX.PlotPoints.StartSessionHint", { playerCount });
+            assert.include(app.element.textContent, preview);
+            assert.lengthOf(app.element.querySelectorAll(`[data-action="award"][data-actor-id="${pc.id}"]`), 1);
+          }
+          finally {
+            await UserDocument.updateDocuments(previous);
+          }
+        });
+
         it("the overview lists the bank and a PC's balance", async () => {
           await game.settings.set(SYSTEM_ID, BANK_SETTING, 4);
           const pc = await createPc(2, "overview");

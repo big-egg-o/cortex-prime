@@ -160,12 +160,16 @@ export function ledgerEntryData({ account, actor, delta, balance, reason, label 
 }
 
 /**
- * The players and PCs a session start counts (P7): every user who isn't a GM and has a PC assigned.
- * @returns {Actor[]}
+ * Non-GM users with an assigned PC. Each contributes one bank PP at session start (P7).
+ * @returns {User[]}
  */
-export function sessionCharacters() {
-  const actors = game.users.filter(u => !u.isGM && holdsPlotPoints(u.character)).map(u => u.character);
-  return [...new Set(actors)];
+export function sessionPlayers() {
+  return game.users.filter(u => !u.isGM && holdsPlotPoints(u.character));
+}
+
+/** @returns {Actor[]} assigned PCs, counted once even when players share a character */
+export function sessionCharacters(players = sessionPlayers()) {
+  return [...new Set(players.map(u => u.character))];
 }
 
 /**
@@ -175,8 +179,9 @@ export function sessionCharacters() {
  */
 export async function startPlotPointSession() {
   if ( !game.user.isGM ) return { ok: false, code: "PP_GM_ONLY" };
-  const actors = sessionCharacters();
-  const playerCount = game.users.filter(u => !u.isGM && holdsPlotPoints(u.character)).length;
+  const players = sessionPlayers();
+  const actors = sessionCharacters(players);
+  const playerCount = players.length;
   const result = startSession({
     players: actors.map(a => ({ actorId: a.id, balance: a.system.plotPoints })), bank: getBank(), playerCount
   });
