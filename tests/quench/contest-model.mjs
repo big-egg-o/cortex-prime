@@ -378,7 +378,7 @@ export function registerContestModelBatch(quench) {
           assert.deepEqual(
             sorted(Object.keys(test.fields)),
             sorted([
-              "type", ...TEST_STATE_KEYS, "difficultyLevel", "difficultyMessageRef", "oppositionEffects", "oppositionTakeOut"
+              "type", ...TEST_STATE_KEYS, "difficultyLevel", "difficultyMessageRef", "oppositionEffects", "oppositionTakeOut", "staticComplication"
             ])
           );
           assert.deepEqual(sorted(Object.keys(contest.fields.rolls.element.fields)), sorted([...ROLL_KEYS, "userId"]));
