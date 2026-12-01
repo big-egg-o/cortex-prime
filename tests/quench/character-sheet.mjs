@@ -315,6 +315,48 @@ export function registerCharacterSheetBatch(quench) {
           assert.deepEqual(actor.system.toObject().traits[ATTRIBUTES].entries.map(entry => entry.dice), [[10], [8], [6]]);
         });
 
+        it("adds a skill's specialty to the pool from the play sheet while Specialties is on (SP-S01, SP-S05)", async () => {
+          const config = defaultGameConfig();
+          traitSetById(config, SKILLS).features.subTraits = true;
+          config.mods.specialties = { enabled: true };
+          await storeConfig(config);
+          const guns = newId();
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Specialties", type: "pc",
+            system: { kindId: PC_KIND, traits: { [SKILLS]: { shutDown: false, sfx: [], entries: [
+              { id: newId(), defId: "cpSkillShoot0000", name: "Shoot", dice: [10], sfx: [], sub: [{ id: guns, name: "Guns", dice: [6] }] }
+            ] } } },
+            flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const before = actor.system.toObject();
+          const storedPool = game.user.getFlag(SYSTEM_ID, "pool");
+          await game.user.unsetFlag(SYSTEM_ID, "pool");
+          try {
+            const sheet = await openSheet(actor);
+            const button = () => sheet.element.querySelector(
+              `fieldset[data-set-id="${SKILLS}"] [data-sub-id="${guns}"] button[data-action="addToPool"]`);
+            assert.exists(button());
+            button().click();
+            const deadline = Date.now() + WAIT_MS;
+            while ( !game.user.getFlag(SYSTEM_ID, "pool")?.length && (Date.now() < deadline) ) {
+              await new Promise(resolve => { setTimeout(resolve, 50); });
+            }
+            const pool = game.user.getFlag(SYSTEM_ID, "pool");
+            assert.deepEqual(pool.map(die => [die.size, die.source.label, die.source.traitId, die.source.subId]),
+              [[6, "Guns", "cpSkillShoot0000", guns]]);
+            config.mods.specialties.enabled = false;
+            const rendered = nextRender(sheet);
+            await storeConfig(config);
+            await rendered;
+            assert.notExists(button());
+            assert.deepEqual(actor.system.toObject(), before);
+          }
+          finally {
+            if ( storedPool === undefined ) await game.user.unsetFlag(SYSTEM_ID, "pool");
+            else await game.user.setFlag(SYSTEM_ID, "pool", storedPool);
+          }
+        });
+
         it("makes a PC copy with working ratings and an independent id, leaving the classic source intact", async () => {
           const original = await createCharacter(pcSystem().system);
           const before = original.toObject();

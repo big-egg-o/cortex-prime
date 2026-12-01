@@ -29,6 +29,8 @@ import { actorKindById, traitDefById, traitSetById } from "./game-config.mjs";
 import { challengeStatement } from "./statements.mjs";
 import { signatureAssetPoolDice } from "./assets.mjs";
 import { effectiveRating, missingPrimeWarnings, poolTraitCost, traitPoolEntries } from "./trait-pool.mjs";
+import { specialtyMode } from "./specialties.mjs";
+import { validateRating } from "./traits.mjs";
 
 /** How a trait can be added besides plainly (Character Sheets CS-D10 and CS-D14). */
 export const POOL_TRAIT_OPTIONS = Object.freeze(["hinder", "challenge", "hinderChallenge"]);
@@ -85,9 +87,15 @@ function actorKeyOf(source) {
   return (typeof source.actorId === "string") ? source.actorId : null;
 }
 
-/** @returns {string} what makes a trait one trait in a pool: set, actor and trait id (RQ-031) */
+/**
+ * What makes a trait one trait in a pool: set, actor and trait id (RQ-031). A specialty (a skill's
+ * sub-trait, Specialties MOD) is its own group in the pool, so its key adds the sub-trait's id.
+ * @returns {string}
+ */
 function traitKeyOf(source) {
-  return JSON.stringify([source.setId ?? null, actorKeyOf(source), source.traitId]);
+  const key = [source.setId ?? null, actorKeyOf(source), source.traitId];
+  if ( typeof source.subId === "string" ) key.push(source.subId);
+  return JSON.stringify(key);
 }
 
 /** @returns {boolean} whether value is a pool: a list of objects, each with an id and a source */
@@ -221,12 +229,61 @@ export function traitPoolDice(system, config, setId, traitId, options = {}) {
 }
 
 /**
+ * The dice a specialty puts into a pool (Specialties MOD, Handbook p. 59; draft "Specialties").
+ * A specialty is a sub-trait of a skill, stored on the skill's entry (rule 19, ADR-046), in a set
+ * with the subTraits feature. Its dice are its own stored rating, one entry per die, labelled with
+ * the specialty's name; its source names the skill's trait id, so the cost check counts it as
+ * part of its skill (RQ-054), and the pool keeps it apart by its sub-trait id. Under the add
+ * variant its dice join the skill's; under Skill and Specialty Split they replace them when
+ * added (addTraitDice). Neither Hinder nor a challenge applies to a specialty: the book ties
+ * neither to it.
+ * @param {import("./types.mjs").CharacterTraitData} system - the actor's stored data
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {string} setId - the skill's set
+ * @param {string} traitId - the skill: a fixed set's definition id or an open set's entry id
+ * @param {string} subId - the specialty's sub-trait id
+ * @param {{actorId?: string}} [options]
+ * @returns {import("./types.mjs").EngineResult<{setId: string, traitId: string, subId: string,
+ *   option: null, mode: "add"|"split", ratingConflict: false,
+ *   entries: ReturnType<typeof traitPoolEntries>["value"]}>} refuses, in this order:
+ *   INVALID_TRAIT_DATA, SPECIALTY_UNAVAILABLE (neither Specialties switch is on, or the set has no
+ *   sub-traits or no dice), UNKNOWN_TRAIT_SET, UNKNOWN_TRAIT (no such skill entry or specialty),
+ *   TRAIT_UNNAMED (a specialty without a name), INVALID_DIE_SIZE, TRAIT_UNRATED
+ */
+export function specialtyPoolDice(system, config, setId, traitId, subId, options = {}) {
+  if ( !isPlainObject(system) || !isPlainObject(config) || !Array.isArray(config.traitSets)
+    || (typeof setId !== "string") || (typeof traitId !== "string") || (typeof subId !== "string")
+    || !isPlainObject(options) ) return fail("INVALID_TRAIT_DATA");
+  const { actorId } = options;
+  if ( (actorId !== undefined) && (typeof actorId !== "string") ) return fail("INVALID_TRAIT_DATA");
+  const mode = specialtyMode(config);
+  if ( mode === null ) return fail("SPECIALTY_UNAVAILABLE");
+  const set = traitSetById(config, setId);
+  if ( !isPlainObject(set) ) return fail("UNKNOWN_TRAIT_SET");
+  if ( (set.features?.subTraits !== true) || !set.hasDice ) return fail("SPECIALTY_UNAVAILABLE");
+  const entry = entryFor(system.traits?.[setId], traitId, set.list === "fixed");
+  const sub = (Array.isArray(entry?.sub) ? entry.sub : []).find(s => isPlainObject(s) && (s.id === subId));
+  if ( !sub ) return fail("UNKNOWN_TRAIT");
+  if ( !isName(sub.name) ) return fail("TRAIT_UNNAMED");
+  const rating = validateRating(Array.isArray(sub.dice) ? sub.dice : []);
+  if ( !rating.ok ) return rating;
+  if ( rating.value.length === 0 ) return fail("TRAIT_UNRATED");
+  const trait = { dice: rating.value, label: sub.name, traitId };
+  if ( actorId !== undefined ) trait.actorId = actorId;
+  const entries = traitPoolEntries(trait, {});
+  if ( !entries.ok ) return entries;
+  return ok({ setId, traitId, subId, option: null, mode, ratingConflict: false, entries: entries.value });
+}
+
+/**
  * Adds a trait's dice to a pool so that a trait is never in it twice (Character Sheets CS-D8,
  * TS-E05). A trait that isn't in the pool yet goes at the end. A trait that is gets its dice
  * replaced, in their place, by the new choice, for example plain to Hinder; any step or Double
  * applied to the old dice is gone with them. The same choice again changes nothing, so the
  * builder's changes to those dice stay. New dice continue the pool's die ids and have origin
- * "rating"; their sources carry the trait's marks (see the module notes).
+ * "rating"; their sources carry the trait's marks (see the module notes). A specialty's dice
+ * (specialtyPoolDice) carry its `subId` and are their own trait in the pool; under Skill and
+ * Specialty Split (`mode: "split"`) they take the place of the skill's own dice, which leave.
  * @param {import("./types.mjs").PoolDie[]} pool
  * @param {ReturnType<typeof traitPoolDice>["value"]} traitDice - from traitPoolDice
  * @param {{actorRef?: string}} [options] - the actor's reference, when its id alone doesn't tell
@@ -246,6 +303,7 @@ export function addTraitDice(pool, traitDice, options = {}) {
   if ( actorRef !== undefined ) marks.actorRef = actorRef;
   if ( traitDice.option ) marks.option = traitDice.option;
   if ( traitDice.ratingConflict ) marks.ratingConflict = true;
+  if ( typeof traitDice.subId === "string" ) marks.subId = traitDice.subId;
   const added = traitDice.entries.map(entry => {
     const source = { ...entry.source, ...marks };
     if ( entry.ppGained !== undefined ) source.ppGained = entry.ppGained;
@@ -256,11 +314,18 @@ export function addTraitDice(pool, traitDice, options = {}) {
 
   const key = traitKeyOf(added[0].source);
   const current = pool.filter(die => isTraitDie(die) && (traitKeyOf(die.source) === key));
-  if ( current.length && ((current[0].source.option ?? null) === (traitDice.option ?? null)) ) {
+  // Under Skill and Specialty Split a specialty's dice take the place of its skill's own dice.
+  const replaced = ((typeof traitDice.subId === "string") && (traitDice.mode === "split"))
+    ? pool.filter(die => isTraitDie(die) && (typeof die.source.subId !== "string")
+      && (traitKeyOf(die.source) === traitKeyOf({ ...added[0].source, subId: undefined })))
+    : [];
+  if ( current.length && !replaced.length && ((current[0].source.option ?? null) === (traitDice.option ?? null)) ) {
     return ok({ pool: copyStored(pool), changed: false });
   }
-  const kept = pool.filter(die => !current.includes(die));
-  const insertAt = current.length ? pool.indexOf(current[0]) : pool.length;
+  const gone = [...current, ...replaced];
+  const kept = pool.filter(die => !gone.includes(die));
+  const first = pool.find(die => gone.includes(die));
+  const insertAt = first ? kept.filter(die => pool.indexOf(die) < pool.indexOf(first)).length : kept.length;
   let next = highestDieNumber(pool);
   const dice = added.map(({ size, source }) => ({ id: `d${++next}`, size, source, origin: "rating" }));
   return ok({ pool: copyStored([...kept.slice(0, insertAt), ...dice, ...kept.slice(insertAt)]), changed: true });
@@ -273,7 +338,8 @@ export function addTraitDice(pool, traitDice, options = {}) {
  * @returns {import("./types.mjs").EngineResult<{key: string, setId: string|null, traitId: string,
  *   actorId: string|null, actorRef: string|null, label: string, option: string|null,
  *   ppGained: number, hint: string|null, isFallback: boolean, ratingConflict: boolean,
- *   dieIds: string[]}[]>} refuses INVALID_TRAIT_DATA for a pool that can't be read
+ *   subId: string|null, dieIds: string[]}[]>} subId is the specialty's sub-trait id, null for a
+ *   trait refuses INVALID_TRAIT_DATA for a pool that can't be read
  */
 export function poolTraits(pool) {
   if ( !isPool(pool) ) return fail("INVALID_TRAIT_DATA");
@@ -298,6 +364,7 @@ export function poolTraits(pool) {
       hint: (typeof source.hint === "string") ? source.hint : null,
       isFallback: source.isFallback === true,
       ratingConflict: source.ratingConflict === true,
+      subId: (typeof source.subId === "string") ? source.subId : null,
       dieIds: [die.id]
     });
   }
@@ -327,7 +394,8 @@ export function poolTraits(pool) {
  *   count: number}[], warnings: {code: string, setId?: string, actorId?: string,
  *   traitId?: string}[], ppGained: number}>} warnings in this order: poolTraitCost's warnings
  *   about traits and sets (pool order), RATING_CONFLICTS_WITH_SET (pool order),
- *   SIGNATURE_ASSET_LOST (pool order), PRIME_SET_MISSING (kinds in pool order, each kind's sets in its order). Refuses
+ *   SIGNATURE_ASSET_LOST (pool order), SPECIALTY_MORE_THAN_ONE (every specialty after the first)
+ *   then SPECIALTY_WITHOUT_SKILL or SPECIALTY_WITH_SKILL_DIE (pool order), PRIME_SET_MISSING (kinds in pool order, each kind's sets in its order). Refuses
  *   INVALID_TRAIT_DATA or INVALID_GAME_CONFIG
  */
 export function poolTraitReport(pool, actors, config) {
@@ -379,9 +447,28 @@ export function poolTraitReport(pool, actors, config) {
     return warning;
   });
 
+  // Specialties (MOD): a specialty counts as part of its skill, so the cost check above already
+  // leaves it free (RQ-054). One specialty per roll (RQ-055); under the add variant it needs its
+  // skill in the pool, and under Skill and Specialty Split it replaces the skill's own dice.
+  const mode = specialtyMode(config);
+  const specialties = traits.filter(trait => trait.subId !== null);
+  const specialtyWarning = (code, trait) => {
+    const warning = { code, setId: trait.setId };
+    if ( trait.actorRef !== null ) warning.actorId = trait.actorRef;
+    warning.traitId = trait.traitId;
+    return warning;
+  };
+  const skillInPool = s => traits.some(t => (t.subId === null) && (t.setId === s.setId)
+    && (t.actorRef === s.actorRef) && (t.traitId === s.traitId));
+  const specialtyWarnings = [
+    ...specialties.slice(1).map(trait => specialtyWarning("SPECIALTY_MORE_THAN_ONE", trait)),
+    ...specialties.filter(s => (mode === "split") === skillInPool(s))
+      .map(s => specialtyWarning((mode === "split") ? "SPECIALTY_WITH_SKILL_DIE" : "SPECIALTY_WITHOUT_SKILL", s))
+  ];
+
   // The cost check names an actor by the reference it was given; the card needs the die's actorId.
   const actorIdByRef = new Map(traits.map(trait => [trait.actorRef, trait.actorId]));
-  const warnings = [...base.value.warnings, ...conflicts, ...lost, ...primeWarnings].map(warning => {
+  const warnings = [...base.value.warnings, ...conflicts, ...lost, ...specialtyWarnings, ...primeWarnings].map(warning => {
     if ( warning.actorId === undefined ) return { ...warning };
     const { actorId, ...rest } = warning;
     const dieActorId = actorIdByRef.get(actorId) ?? null;
