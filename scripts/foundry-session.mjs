@@ -8,6 +8,7 @@
  */
 
 export const BASE_URL = "http://localhost:30000";
+export const BROWSER_CHANNEL = process.env.CP_TESTS_BROWSER_CHANNEL || "msedge";
 export const TIMEOUT_MS = 60_000;
 export const WORLD_ID = "cp-tests";
 const WORLD_TITLE = "CP Tests"; // the join page's <title>, before login exposes anything else
