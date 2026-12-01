@@ -1,10 +1,12 @@
 /**
  * The GM's plot point overview (ADR-056; the Plot Points spec's 2026-11-20 layout direction): the
  * bank and every PC's balance in one window that works without tokens on a scene, with the
- * Start session action (P7). Every change goes through changePlotPoints and so is recorded.
+ * Start session action (P7). Each gain or spend has a ledger entry.
  * @module apps/plot-points-app
  */
 
+import { getGameConfig } from "../config/world-settings.mjs";
+import { modEnabled } from "../rules/mods.mjs";
 import { changePlotPoints, getBank, holdsPlotPoints, sessionCharacters, sessionPlayers, startPlotPointSession } from "../plot-points/accounts.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -50,7 +52,9 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
     const pcs = game.actors.filter(holdsPlotPoints)
       .map(a => ({ id: a.id, name: a.name, balance: a.system.plotPoints, assigned: assigned.has(a.id) }))
       .sort((a, b) => (b.assigned - a.assigned) || a.name.localeCompare(b.name));
-    return Object.assign(context, { bank: getBank(), pcs, playerCount: players.length });
+    const hint = modEnabled(getGameConfig(), "startingPlotPoints")
+      ? "CORTEX.PlotPoints.AdditiveSessionHint" : "CORTEX.PlotPoints.StartSessionHint";
+    return Object.assign(context, { bank: getBank(), pcs, sessionHint: game.i18n.format(hint, { playerCount: players.length }) });
   }
 
   /** Renders the open window again after any balance changed. */

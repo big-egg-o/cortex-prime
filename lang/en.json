@@ -461,7 +461,8 @@
       "Title": "Game configuration",
       "Mods": "Optional mods",
       "Mod": {
-        "ratingDistinctions": "Rating Distinctions (Handbook p. 50)"
+        "ratingDistinctions": "Rating Distinctions (Handbook p. 50)",
+        "startingPlotPoints": "Starting Plot Points: +1 per player each session (Handbook p. 29)"
       },
       "MenuName": "Game configuration",
       "MenuLabel": "Configure trait sets and actor kinds",
@@ -563,6 +564,7 @@
       "RecordGain": "Record 1 PP gained (SFX)",
       "RecordSpend": "Record 1 PP spent (SFX)",
       "StartSession": "Start session",
+      "AdditiveSessionHint": "Adds 1 PP per assigned player to their PC and 1 per player ({playerCount}) to the bank.",
       "StartSessionHint": "Raises each assigned PC below 1 PP to 1 and adds 1 PP per player ({playerCount}) to the bank.",
       "NoPcs": "No player characters yet.",
       "Entry": "{name}: {delta} PP ({reason}), now {balance}",

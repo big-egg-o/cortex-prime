@@ -426,7 +426,7 @@ export function defaultGameConfig() {
   const pcSets = ["cpSetDistinction", "cpSetAttributes0", "cpSetSkills00000"];
   return {
     schemaVersion: GAME_CONFIG_SCHEMA_VERSION,
-    mods: { ratingDistinctions: { enabled: false } },
+    mods: { ratingDistinctions: { enabled: false }, startingPlotPoints: { enabled: false } },
     traitSets: sets,
     actorKinds: [
       { id: "cpKindPlayerChar", name: "Player character", traitSetIds: [...pcSets], freeTraits: false },

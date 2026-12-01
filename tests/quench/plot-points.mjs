@@ -12,6 +12,7 @@ import {
 } from "../../module/plot-points/accounts.mjs";
 import { rollPpData, settleRollPp, storedLines } from "../../module/plot-points/roll-pp.mjs";
 import PlotPointsApp from "../../module/apps/plot-points-app.mjs";
+import { getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
 import { applyCardChange } from "../../module/dice/card-actions.mjs";
 import { preparePoolRollCardContext } from "../../module/dice/pool-roll-card.mjs";
 import { postPoolRoll } from "../../module/dice/post-pool-roll.mjs";
@@ -87,12 +88,13 @@ export function registerPlotPointsBatch(quench) {
   quench.registerBatch(
     "cortex-prime.plot-points",
     ({ describe, it, assert, before, after, afterEach }) => {
-      let bank;
+      let bank, hadBank;
       let before_;
       before(async () => {
         before_ = new Set(game.messages.filter(m => m.type === "plotPoints").map(m => m.id));
         await cleanUp(before_);
         bank = getBank();
+        hadBank = Boolean(game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${BANK_SETTING}`));
       });
       afterEach(async () => {
         const rolls = game.messages.filter(m => (m.type === "poolRoll") && m.system.pool.some(d => d.source.label === "Die 1")
@@ -101,7 +103,8 @@ export function registerPlotPointsBatch(quench) {
         const contests = game.messages.filter(m => (m.type === "contest") && m.system.sides.some(side => side.label.startsWith("[Quench PP]")));
         if ( contests.length ) await ChatMessage.implementation.deleteDocuments(contests.map(m => m.id));
         await cleanUp(before_);
-        await game.settings.set(SYSTEM_ID, BANK_SETTING, bank);
+        if ( hadBank ) await game.settings.set(SYSTEM_ID, BANK_SETTING, bank);
+        else await game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${BANK_SETTING}`)?.delete();
       });
       after(() => foundry.applications.instances.get("cortex-prime-plot-points")?.close());
 
@@ -169,25 +172,78 @@ export function registerPlotPointsBatch(quench) {
       });
 
       describe("startPlotPointSession (P7; RQ-036, RQ-037)", () => {
-        it("raises assigned PCs below 1 to 1 and adds 1 per player to the bank", async function() {
-          const player = game.users.find(u => !u.isGM);
-          if ( !player ) return this.skip();
-          const previous = player.character;
-          const pc = await createPc(0, "session");
-          await player.update({ character: pc.id });
+        const Users = getDocumentClass("User");
+        let config, assignments, testUsers, app, pc;
+
+        before(async () => {
+          config = getGameConfig();
+          assignments = game.users.filter(u => !u.isGM && u.character)
+            .map(u => ({ _id: u.id, character: u.character.id }));
+          if ( assignments.length ) await Users.updateDocuments(assignments.map(({ _id }) => ({ _id, character: null })));
+          testUsers = await Users.createDocuments(["One", "Two"].map(name => ({
+            name: `[Quench PP] ${name}`, role: CONST.USER_ROLES.PLAYER
+          })));
+        });
+        after(async () => {
+          if ( app ) await app.close();
+          if ( testUsers?.length ) await Users.deleteDocuments(testUsers.map(u => u.id));
+          if ( assignments?.length ) await Users.updateDocuments(assignments);
+          if ( config ) await setGameConfig(config);
+        });
+
+        async function sharedWallet(balance, enabled) {
+          const draft = getGameConfig();
+          draft.mods.startingPlotPoints = { enabled };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          pc = await createPc(balance, "shared");
+          await Users.updateDocuments(testUsers.map(u => ({ _id: u.id, character: pc.id })));
+          app = await PlotPointsApp.open();
+          const key = enabled ? "AdditiveSessionHint" : "StartSessionHint";
+          assert.include(app.element.textContent, game.i18n.format(`CORTEX.PlotPoints.${key}`, { playerCount: 2 }));
+          assert.lengthOf(app.element.querySelectorAll(`[data-action="award"][data-actor-id="${pc.id}"]`), 1);
+        }
+
+        it("applies the core floor once per wallet and awards the bank per player", async () => {
+          await sharedWallet(0, false);
+          await game.settings.set(SYSTEM_ID, BANK_SETTING, 1);
+          assert.isTrue((await startPlotPointSession()).ok);
+          assert.equal(pc.system.plotPoints, 1);
+          assert.equal(getBank(), 3);
+          assert.lengthOf(ledgerSince(before_), 2);
+        });
+
+        it("SP-05: two Start session clicks create one shared-wallet gain and the first bank", async () => {
+          await sharedWallet(3, true);
+          const storedBank = game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${BANK_SETTING}`);
+          if ( storedBank ) await storedBank.delete();
+          const start = () => app.options.actions.startSession.call(app);
+          await Promise.all([start(), start()]);
+          assert.equal(pc.system.plotPoints, 5);
+          assert.equal(getBank(), 2);
+          const entries = ledgerSince(before_);
+          assert.lengthOf(entries, 2);
+          const wallet = entries.find(m => m.system.account.actorId === pc.id);
+          const bankEntry = entries.find(m => m.system.account.kind === "bank");
+          assert.deepInclude(wallet.system.toObject(), { reason: "SESSION_START", delta: 2, balance: 5 });
+          assert.deepInclude(bankEntry.system.toObject(), { reason: "SESSION_START", delta: 2, balance: 2 });
+        });
+
+        it("a refused ledger entry leaves both balances intact and the next start can succeed", async () => {
+          await sharedWallet(3, true);
+          await game.settings.set(SYSTEM_ID, BANK_SETTING, 4);
+          const hook = Hooks.on("preCreateChatMessage", m => m.type !== "plotPoints" || m.system.account.kind !== "bank");
           try {
-            await game.settings.set(SYSTEM_ID, BANK_SETTING, 1);
-            const expectedPlayers = game.users.filter(u => !u.isGM && u.character?.type === "pc").length;
-            const result = await startPlotPointSession();
-            assert.isTrue(result.ok);
-            assert.equal(pc.system.plotPoints, 1);
-            assert.equal(getBank(), 1 + expectedPlayers);
-            const reasons = ledgerSince(before_).map(m => m.system.reason);
-            assert.include(reasons, "SESSION_START");
+            assert.deepEqual(await startPlotPointSession(), { ok: false, code: "WRITE_FAILED" });
+            assert.equal(pc.system.plotPoints, 3);
+            assert.equal(getBank(), 4);
+            assert.isEmpty(ledgerSince(before_));
           }
           finally {
-            await player.update({ character: previous?.id ?? null });
+            Hooks.off("preCreateChatMessage", hook);
           }
+          assert.isTrue((await startPlotPointSession()).ok);
+          assert.equal(pc.system.plotPoints, 5);
+          assert.equal(getBank(), 6);
         });
       });
 
@@ -418,25 +474,6 @@ export function registerPlotPointsBatch(quench) {
       });
 
       describe("the GM's overview and the sheet", () => {
-        it("counts two players sharing one PC in the bank preview, with one row for the PC", async function() {
-          const players = game.users.filter(u => !u.isGM).slice(0, 2);
-          if ( players.length < 2 ) return this.skip();
-          const UserDocument = getDocumentClass("User");
-          const previous = players.map(u => ({ _id: u.id, character: u.character?.id ?? null }));
-          const pc = await createPc(1, "shared");
-          try {
-            await UserDocument.updateDocuments(players.map(u => ({ _id: u.id, character: pc.id })));
-            const app = await PlotPointsApp.open();
-            const playerCount = game.users.filter(u => !u.isGM && u.character?.type === "pc").length;
-            const preview = game.i18n.format("CORTEX.PlotPoints.StartSessionHint", { playerCount });
-            assert.include(app.element.textContent, preview);
-            assert.lengthOf(app.element.querySelectorAll(`[data-action="award"][data-actor-id="${pc.id}"]`), 1);
-          }
-          finally {
-            await UserDocument.updateDocuments(previous);
-          }
-        });
-
         it("the overview lists the bank and a PC's balance", async () => {
           await game.settings.set(SYSTEM_ID, BANK_SETTING, 4);
           const pc = await createPc(2, "overview");

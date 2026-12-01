@@ -1,21 +1,24 @@
 /**
  * Plot point accounts in Foundry (Decisions ADR-056; the Plot Points spec's P1 to P3, P7 and P9).
  * A PC's balance is `system.plotPoints` on its actor; the GM's bank is a GM-only world setting.
- * Every change goes through changePlotPoints, which asks the pure rules whether it is allowed and
- * possible, writes the balance and posts a "plotPoints" ledger message. Nothing here decides an
- * amount: that is module/rules/plot-points.mjs.
+ * The rules calculate changes. Individual adjustments write one balance and ledger entry.
+ * Session starts submit all affected balances and their ledger entries together.
  * @module plot-points/accounts
  */
 
+import { getGameConfig, settingOperation } from "../config/world-settings.mjs";
+import { modEnabled } from "../rules/mods.mjs";
 import { changeBalance, ppChangeAllowed, startSession } from "../rules/plot-points.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
 /** The key of the bank setting. */
 export const BANK_SETTING = "plotPointBank";
+const SESSION_QUERY = "cortex-prime.startPlotPointSession";
 
 /** Registers the bank setting; called from the `init` hook. */
 export function registerPlotPointSettings() {
+  CONFIG.queries[SESSION_QUERY] = (_request, { user }) => startAsActiveGm(user);
   game.settings.register(SYSTEM_ID, BANK_SETTING, {
     name: "CORTEX.PlotPoints.Bank",
     scope: "world",
@@ -172,29 +175,89 @@ export function sessionCharacters(players = sessionPlayers()) {
   return [...new Set(players.map(u => u.character))];
 }
 
+let pendingSession = null;
+let pendingGmQuery = null;
+
 /**
- * The GM's Start session action (rules 2 and 3; RQ-036, RQ-037; P7): raises each assigned PC
- * below one PP to one and adds one PP per player to the bank, recording each gain.
+ * Coalesce overlapping Start session requests at the active GM. The rules calculate the awards
+ * and the batch submits all balances and their ledger entries together.
  * @returns {Promise<{ok: true, value: object}|{ok: false, code: string}>}
  */
 export async function startPlotPointSession() {
   if ( !game.user.isGM ) return { ok: false, code: "PP_GM_ONLY" };
+  const gm = game.users.activeGM;
+  if ( !gm ) return { ok: false, code: "PP_GM_ONLY" };
+  if ( gm.isSelf ) return startAsActiveGm(game.user);
+  try {
+    pendingGmQuery ??= gm.query(SESSION_QUERY, {}, { timeout: 15000 }).finally(() => { pendingGmQuery = null; });
+    return await pendingGmQuery;
+  }
+  catch ( error ) {
+    console.error(error);
+    return { ok: false, code: "WRITE_FAILED" };
+  }
+}
+
+/** @param {User} sender - the requesting Foundry user, supplied by the query transport */
+function startAsActiveGm(sender) {
+  if ( !sender?.isGM || !game.users.activeGM?.isSelf ) return { ok: false, code: "PP_GM_ONLY" };
+  pendingSession ??= applySessionStart().finally(() => { pendingSession = null; });
+  return pendingSession;
+}
+
+/** @returns {Promise<object>} the calculated session start, or the reason it failed */
+async function applySessionStart() {
   const players = sessionPlayers();
   const actors = sessionCharacters(players);
   const playerCount = players.length;
   const result = startSession({
-    players: actors.map(a => ({ actorId: a.id, balance: a.system.plotPoints })), bank: getBank(), playerCount
+    players: actors.map(a => ({ actorId: a.id, balance: a.system.plotPoints })), bank: getBank(), playerCount,
+    bonusRecipients: modEnabled(getGameConfig(), "startingPlotPoints") ? players.map(u => u.character.id) : undefined
   });
   if ( !result.ok ) return result;
-  for ( const { actorId, gained } of result.value.players ) {
-    if ( gained > 0 ) {
-      const done = await changePlotPoints({ account: { kind: "actor", actorId }, delta: gained, reason: "SESSION_START" });
-      if ( !done.ok ) return done;
+  if ( !playerCount ) return result;
+  const updates = [];
+  const entries = [];
+  for ( const { actorId, balance, gained } of result.value.players ) {
+    if ( !gained ) continue;
+    updates.push({ _id: actorId, "system.plotPoints": balance });
+    entries.push(ledgerEntryData({ account: { kind: "actor", actorId }, actor: game.actors.get(actorId),
+      delta: gained, balance, reason: "SESSION_START" }));
+  }
+  entries.push(ledgerEntryData({ account: { kind: "bank" }, delta: result.value.bankGained,
+    balance: result.value.bank, reason: "SESSION_START" }));
+  const operations = [settingOperation(BANK_SETTING, result.value.bank)];
+  if ( updates.length ) operations.push({ action: "update", documentName: "Actor", updates });
+  operations.push({ action: "create", documentName: "ChatMessage", data: entries });
+  const counts = operations.map(requireAllDocuments);
+  try {
+    const written = await foundry.documents.modifyBatch(operations);
+    if ( written?.length === counts.length && counts.every((n, i) => written[i]?.length === n) ) return result;
+  }
+  catch ( error ) {
+    console.error(error);
+  }
+  return { ok: false, code: "WRITE_FAILED" };
+}
+
+/**
+ * V14.369 replaces an operation's input array during client preparation. A hook veto or
+ * validation failure can shorten that array before the backend sends the remaining batch.
+ * Reject the shortened operation at that point, while no balances have been written.
+ * @param {object} operation - an Actor, Setting or ChatMessage write in this session start
+ * @returns {number} the number of documents expected in its response
+ */
+function requireAllDocuments(operation) {
+  const key = operation.action === "update" ? "updates" : "data";
+  let documents = operation[key];
+  const count = documents.length;
+  Object.defineProperty(operation, key, {
+    enumerable: true, configurable: true,
+    get: () => documents,
+    set(prepared) {
+      if ( prepared.length !== count ) throw new Error(`Session start refused by ${operation.documentName} preparation`);
+      documents = prepared;
     }
-  }
-  if ( result.value.bankGained > 0 ) {
-    const done = await changePlotPoints({ account: { kind: "bank" }, delta: result.value.bankGained, reason: "SESSION_START" });
-    if ( !done.ok ) return done;
-  }
-  return result;
+  });
+  return count;
 }

@@ -3,14 +3,14 @@
  * @module config/settings
  */
 
+import { GAME_CONFIG_SETTING, getGameConfig } from "./world-settings.mjs";
 import GameConfigData from "../data/settings/game-config.mjs";
 import { defaultGameConfig, validateGameConfig } from "../rules/game-config.mjs";
 
 /** The package id, as declared in system.json. */
 const SYSTEM_ID = "cortex-prime";
 
-/** The key of the game configuration setting. */
-export const GAME_CONFIG_SETTING = "gameConfig";
+export { GAME_CONFIG_SETTING, getGameConfig };
 
 /**
  * Registers the settings; called from the `init` hook. The game configuration is a world
@@ -56,14 +56,6 @@ async function storeDefaultGameConfig() {
  */
 export function isGameConfigInvalid() {
   return game.settings.get(SYSTEM_ID, GAME_CONFIG_SETTING).invalid === true;
-}
-
-/**
- * The current game configuration as plain data, for the pure functions in module/rules/.
- * @returns {import("../rules/types.mjs").GameConfig}
- */
-export function getGameConfig() {
-  return game.settings.get(SYSTEM_ID, GAME_CONFIG_SETTING).toObject();
 }
 
 /**
