@@ -473,7 +473,7 @@
         "statementsAsDistinctionAlternates": "Statements as Distinction Alternates (Handbook p. 66)"
       },
       "Alternates": {
-        "Setup": "The PC sheet hides distinctions. Turn on Statements for another trait set in the PC layout.",
+        "Setup": "The PC sheet hides distinctions. Turn on Trait statements for another set in the PC layout.",
         "Active": "PCs use their statement-bearing traits in place of distinctions. Stored distinctions return when you turn this off."
       },
       "MenuName": "Game configuration",

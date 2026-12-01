@@ -27,6 +27,19 @@ To return to an original character, open the classic Actor. To roll back the who
 stop Foundry, restore the previous system version, and restore the matching pre-upgrade world
 backup in Setup. A world restore returns play and world settings to the time of that backup.
 
+## Optional mods
+
+Open **Game Settings → Cortex Prime → Configure trait sets and actor kinds** to choose mods for the world. Each
+switch starts off. **Export** saves the configuration, including its switches. **Import** opens
+it as a draft for the GM to review and **Save**.
+
+| Mod | Where it applies |
+| --- | --- |
+| Rating Distinctions | PC edit sheets show guidance for assigning different die ratings to distinctions. |
+| Starting Plot Points | **Start session** adds one plot point per assigned player to their PC’s carried balance. Two players sharing one PC add two to that wallet. |
+| Static Difficulty | When starting a test, select a difficulty level and enter the result of any applicable complication roll. The chat card records the target. |
+| Statements as Distinction Alternates | PC sheets use other trait sets in place of distinctions. Enable **Trait statements** on the sets the table uses. Switching back restores the PC’s stored distinctions. |
+
 ## Development
 
 Specs, decisions and the development environment guide live in the Outline collection
