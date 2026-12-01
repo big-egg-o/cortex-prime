@@ -12,6 +12,7 @@
     {{#each mods}}
     <label class="checkbox"><input type="checkbox" name="mods.{{id}}.enabled" {{checked enabled}}>{{ localize label }}</label>
     {{/each}}
+    {{#if statementAlternateHint}}<p class="hint">{{ localize statementAlternateHint }}</p>{{/if}}
   </fieldset>
 
   <h3>{{ localize "CORTEX.Config.TraitSets" }}</h3>

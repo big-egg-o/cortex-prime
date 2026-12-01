@@ -1,4 +1,6 @@
 /** The shared PC layout and the blocks a GM has put on one GMC (ADR-055). */
+import { modEnabled } from "./mods.mjs";
+
 export const DEFAULT_PC_KIND = "cpKindPlayerChar";
 export const DEFAULT_MOB_SET = "cpSetMobTrait000";
 export const GMC_BLOCKS = Object.freeze(["free", "mob", "boss", "sfx"]);
@@ -18,7 +20,10 @@ export function actorLayout(type, system, config) {
     };
   }
   const id = type === "pc" ? pcLayoutId(config) : system.kindId;
-  return config.actorKinds.find(kind => kind.id === id) ?? null;
+  const kind = config.actorKinds.find(kind => kind.id === id) ?? null;
+  if ( !kind || type !== "pc" || !modEnabled(config, "statementsAsDistinctionAlternates") ) return kind;
+  const distinctions = new Set(config.traitSets.filter(set => set.role === "distinctions").map(set => set.id));
+  return { ...kind, traitSetIds: kind.traitSetIds.filter(setId => !distinctions.has(setId)) };
 }
 
 /** A GMC converted by copying keeps the source kind's visible sets, including empty fixed sets. */

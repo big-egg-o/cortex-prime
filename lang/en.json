@@ -469,7 +469,12 @@
       "Mod": {
         "ratingDistinctions": "Rating Distinctions (Handbook p. 50)",
         "startingPlotPoints": "Starting Plot Points: +1 per player each session (Handbook p. 29)",
-        "staticDifficulty": "Static Difficulty (Handbook p. 25)"
+        "staticDifficulty": "Static Difficulty (Handbook p. 25)",
+        "statementsAsDistinctionAlternates": "Statements as Distinction Alternates (Handbook p. 66)"
+      },
+      "Alternates": {
+        "Setup": "The PC sheet hides distinctions. Turn on Statements for another trait set in the PC layout.",
+        "Active": "PCs use their statement-bearing traits in place of distinctions. Stored distinctions return when you turn this off."
       },
       "MenuName": "Game configuration",
       "MenuLabel": "Configure trait sets and actor kinds",

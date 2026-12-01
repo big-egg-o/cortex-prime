@@ -11,7 +11,7 @@
 
 import {
   addActorKind, addTraitDef, addTraitSet, applyConfigForm, deleteActorKind, deleteTraitDef, deleteTraitSet,
-  draftErrors, draftRenderKey, draftWarnings, moveTraitDef, moveTraitSet
+  draftErrors, draftRenderKey, draftWarnings, moveTraitDef, moveTraitSet, statementAlternateHint
 } from "../config/game-config-draft.mjs";
 import { getGameConfig, setGameConfig } from "../config/settings.mjs";
 import { pcLayoutId } from "../rules/actor-layout.mjs";
@@ -86,6 +86,7 @@ export default class GameConfigApp extends HandlebarsApplicationMixin(Applicatio
         disabled: !game.user.isGM }
     ];
     context.mods = MOD_IDS.map(id => ({ id, enabled: modEnabled(draft, id), label: `CORTEX.Config.Mod.${id}` }));
+    context.statementAlternateHint = statementAlternateHint(draft);
     context.roles = TRAIT_SET_ROLES.map(value => ({ value, label: `CORTEX.Config.Role.${value}` }));
     context.lists = TRAIT_SET_LISTS.map(value => ({ value, label: `CORTEX.Config.List.${value}` }));
     context.extraTraitRules = EXTRA_TRAIT_RULES.map(value => ({ value, label: `CORTEX.Config.ExtraTraits.${value}` }));

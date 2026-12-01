@@ -215,6 +215,30 @@ export function registerCharacterSheetBatch(quench) {
       let storedConfig;
 
       describe("Native sheets and reversible copies", () => {
+        it("SA-03: switching to statements hides the PC distinctions section and restores its entries", async () => {
+          const config = defaultGameConfig();
+          config.traitSets[0].name = "Callings";
+          config.traitSets[1].features.statements = true;
+          await storeConfig(config);
+          const { system } = pcSystem();
+          system.traits[ATTRIBUTES].entries[0].statement = "I stand my ground.";
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Statement layout", type: "pc", system, flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const before = actor.system.toObject();
+          const sheet = await openSheet(actor);
+          for ( const enabled of [true, false] ) {
+            config.mods.statementsAsDistinctionAlternates.enabled = enabled;
+            const rendered = nextRender(sheet);
+            await storeConfig(config);
+            await rendered;
+            assert.equal(setNames(sheet).includes("Callings"), !enabled);
+            assert.include(setNames(sheet), "Attributes");
+            assert.include(sheet.element.textContent, "I stand my ground.");
+            assert.deepEqual(actor.system.toObject(), before);
+          }
+        });
+
         it("shows creation guidance only in edit mode and preserves ratings across mod changes (RD-01, RD-02, RD-05)", async () => {
           const config = defaultGameConfig();
           config.traitSets[0].name = "Callings";
