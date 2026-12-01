@@ -39,6 +39,7 @@ it as a draft for the GM to review and **Save**.
 | Starting Plot Points | **Start session** adds one plot point per assigned player to their PC’s carried balance. Two players sharing one PC add two to that wallet. |
 | Static Difficulty | When starting a test, select a difficulty level and enter the result of any applicable complication roll. The chat card records the target. |
 | Statements as Distinction Alternates | PC sheets use other trait sets in place of distinctions. Enable **Trait statements** on the sets the table uses. Switching back restores the PC’s stored distinctions. |
+| Roles | Mark the set that holds your roles with the **Roles** feature. PC edit sheets show the usual starting array for that many roles and note ratings that differ from it. |
 
 ## Development
 

@@ -34,10 +34,13 @@ export const EXTRA_TRAIT_RULES = Object.freeze(["pp", "none"]);
  * (Assets & Complications rules 12 to 15; ADR-058): a signature-asset set's entries can be lost,
  * recovered, borrowed and boosted, and a relationships set takes the d6 relationships bought for
  * a session. They are features rather than roles, so a relationships set can still be a prime set.
+ *
+ * `roles` marks the set that holds the game's roles for the Roles mod (Handbook p. 58); with the
+ * mod on, a PC's edit sheet shows the usual starting array beside it. It is guidance only.
  */
 export const TRAIT_SET_FEATURES = Object.freeze([
   "description", "sfx", "statements", "tags", "subTraits", "hinder", "setSfx", "shutDown", "multiDiceChallenges",
-  "signatureAssets", "sessionRelationships"
+  "signatureAssets", "sessionRelationships", "roles"
 ]);
 
 /** The features that mark a set for the in-play actions; a set carries at most one of them. */
@@ -48,7 +51,7 @@ export const TRAIT_SET_MARKS = Object.freeze(["signatureAssets", "sessionRelatio
  * leave them out, which reads as off; the stored setting's schema fills them in as off when it
  * is cleaned, so no migration step is needed (as for the character model, ADR-045).
  */
-const LATER_TRAIT_SET_FEATURES = Object.freeze(["multiDiceChallenges", "signatureAssets", "sessionRelationships"]);
+const LATER_TRAIT_SET_FEATURES = Object.freeze(["multiDiceChallenges", "signatureAssets", "sessionRelationships", "roles"]);
 
 /** The fewest sets in the prime role the Handbook advises (rule 7; Handbook p. 26, p. 47; ADR-041). */
 const MIN_PRIME_SETS = 2;
