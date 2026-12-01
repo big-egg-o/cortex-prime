@@ -9,12 +9,17 @@
  */
 
 import { openPoolBuilderFor } from "../apps/pool-builder.mjs";
+import { getGameConfig } from "../config/world-settings.mjs";
+import { modEnabled } from "../rules/mods.mjs";
+import { staticDifficulty } from "../rules/outcome.mjs";
 import { CONTEST_SIDES, DIFFICULTY_LEVELS, TEST_SIDES, difficultyLevelOfPool } from "../rules/index.mjs";
 import { notifyContestResult, sendContestRequest } from "./relay.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const TEMPLATE = "systems/cortex-prime/templates/contest/start-dialog.hbs";
+// Foundry document IDs are alphanumeric, so this source cannot collide with a message ID.
+const STATIC_SOURCE = "@static";
 
 /**
  * Whether a message can set a test's difficulty: a resolved poolRoll card this user can see, with
@@ -87,6 +92,7 @@ export class StartContestDialog extends HandlebarsApplicationMixin(ApplicationV2
   async _prepareContext(_options) {
     const isGM = game.user.isGM;
     const card = this.#cardId ? game.messages.get(this.#cardId) : null;
+    const offerStatic = modEnabled(getGameConfig(), "staticDifficulty");
     const cards = game.messages.contents.filter(isDifficultyCard).reverse().map(m => ({
       value: m.id, label: game.i18n.format("CORTEX.Contest.Start.CardOption", { speaker: m.alias, total: m.system.resolution.total }),
       selected: m.id === card?.id
@@ -119,7 +125,14 @@ export class StartContestDialog extends HandlebarsApplicationMixin(ApplicationV2
       startActors: actorOptions(startActors, isGM ? (controlled[0] ?? null) : ownActor),
       otherUsers: userOptions(otherUser),
       otherActors: actorOptions(otherActors, targeted),
-      cards: [{ value: "", label: game.i18n.localize("CORTEX.Contest.Start.TypedDifficulty"), selected: !card }, ...cards],
+      offerStatic,
+      staticLevels: DIFFICULTY_LEVELS.map(value => ({
+        value, label: game.i18n.localize(`CORTEX.Contest.DifficultyLevels.${value}`), base: staticDifficulty(value, 0).value
+      })),
+      cards: [
+        ...(offerStatic ? [{ value: STATIC_SOURCE, label: game.i18n.localize("CORTEX.Contest.Start.Static"), selected: !card }] : []),
+        { value: "", label: game.i18n.localize("CORTEX.Contest.Start.TypedDifficulty"), selected: !card && !offerStatic }, ...cards
+      ],
       levels: [
         { value: "", label: game.i18n.localize("CORTEX.Contest.Start.NoLevel"), selected: !level },
         ...DIFFICULTY_LEVELS.map(l => ({
@@ -140,10 +153,15 @@ export class StartContestDialog extends HandlebarsApplicationMixin(ApplicationV2
     super._onChangeForm(formConfig, event);
     const form = this.element;
     const isTest = form.querySelector('[name="type"]').value === "test";
-    form.querySelector(".cp-test-only").hidden = !isTest;
+    const testFields = form.querySelector(".cp-test-only");
+    testFields.hidden = testFields.disabled = !isTest;
     const cardId = form.querySelector('[name="cardId"]').value;
+    const isStatic = cardId === STATIC_SOURCE;
     form.querySelector(".cp-typed-only").hidden = !!cardId;
-    form.querySelector(".cp-card-only").hidden = !cardId;
+    form.querySelector('[name="difficulty"]').disabled = !!cardId;
+    form.querySelector(".cp-card-only").hidden = !cardId || isStatic;
+    const staticFields = form.querySelector(".cp-static-only");
+    if ( staticFields ) staticFields.hidden = staticFields.disabled = !isStatic;
     if ( event.target?.name === "cardId" ) {
       const card = game.messages.get(cardId);
       form.querySelector('[name="difficultyLevel"]').value = card ? (difficultyLevelOfPool(card.system.pool).value ?? "") : "";
@@ -186,7 +204,10 @@ export class StartContestDialog extends HandlebarsApplicationMixin(ApplicationV2
     };
     if ( game.user.isGM ) request.highStakes = data.highStakes === true;
     if ( type === "test" ) {
-      if ( data.cardId ) {
+      if ( data.cardId === STATIC_SOURCE ) {
+        request.staticDifficulty = { level: data.staticLevel, complication: data.complication ?? 0 };
+      }
+      else if ( data.cardId ) {
         request.difficultyMessageId = data.cardId;
         request.difficultyLevel = data.difficultyLevel || null;
       }

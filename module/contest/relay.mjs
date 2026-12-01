@@ -10,6 +10,8 @@
 
 import ContestData from "../data/chat/contest.mjs";
 import { initialSystem, systemChangesAfter } from "../data/chat/contest-mapping.mjs";
+import { getGameConfig } from "../config/world-settings.mjs";
+import { modEnabled } from "../rules/mods.mjs";
 import { CONTEST_SIDES, TEST_SIDES } from "../rules/contest.mjs";
 import { dispatchContestRequest, dispatchStartRequest } from "../rules/contest-request.mjs";
 import { LOCKED_BY_STAY_IN, contestPpRecord, handleStayIn, payGiveIn } from "../plot-points/contest-pp.mjs";
@@ -123,7 +125,8 @@ function startActors(sides, user) {
 async function startContest(request, user) {
   const sender = { userId: user.id, isGM: user.isGM === true };
   const result = dispatchStartRequest({
-    sender, request, difficultyCard: poolRollRecordOf(request?.difficultyMessageId), actors: startActors(request?.sides, user)
+    sender, request, difficultyCard: poolRollRecordOf(request?.difficultyMessageId), actors: startActors(request?.sides, user),
+    staticDifficultyEnabled: modEnabled(getGameConfig(), "staticDifficulty")
   });
   if ( !result.ok ) return result;
 

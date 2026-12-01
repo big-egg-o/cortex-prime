@@ -81,6 +81,7 @@ import { fail, ok } from "../../rules/result.mjs";
  * @property {string|null} heroicAppliedTo
  * @property {boolean} closed
  * @property {DifficultyLevel|null} difficultyLevel - model only; null for a typed difficulty
+ * @property {number|null} staticComplication - rolled contribution for a static test, including zero
  * @property {string|null} difficultyMessageRef - model only; the difficulty card's message id
  * @property {ContestEffect[]} oppositionEffects - model only; empty for a typed difficulty
  * @property {boolean|null} oppositionTakeOut - model only; whether the difficulty card's overflow
@@ -124,6 +125,7 @@ import { fail, ok } from "../../rules/result.mjs";
  * @property {string} startedBy
  * @property {StoredSide[]} sides
  * @property {DifficultyLevel|null} [difficultyLevel=null] - test only; a contest leaves it out
+ * @property {number|null} [staticComplication=null] - set only for a static test
  * @property {string|null} [difficultyMessageRef=null] - test only; a contest leaves it out
  * @property {ContestEffect[]} [oppositionEffects=[]] - test only; a contest leaves it out
  * @property {boolean|null} [oppositionTakeOut=null] - test only; a contest leaves it out
@@ -230,7 +232,7 @@ function storedFlow(type, state, rolls, modelOnly) {
   return {
     type, ...pick(state, TEST_STATE_KEYS), roll: rolls[0] ?? null, difficultyLevel: modelOnly.difficultyLevel,
     difficultyMessageRef: modelOnly.difficultyMessageRef, oppositionEffects: copyPlain(modelOnly.oppositionEffects),
-    oppositionTakeOut: modelOnly.oppositionTakeOut
+    oppositionTakeOut: modelOnly.oppositionTakeOut, staticComplication: modelOnly.staticComplication ?? null
   };
 }
 
@@ -307,15 +309,16 @@ export function systemChangesAfter(system, state, extras = {}) {
  *   state already holds a roll)
  */
 export function initialSystem({
-  type, state, startedBy, sides, difficultyLevel, difficultyMessageRef, oppositionEffects, oppositionTakeOut
+  type, state, startedBy, sides, difficultyLevel, difficultyMessageRef, oppositionEffects, oppositionTakeOut, staticComplication
 } = {}) {
   if ( !FLOW_TYPES.includes(type) ) return fail("UNKNOWN_FLOW_TYPE");
   if ( !isStateOf(type, state) ) return fail("FLOW_TYPE_MISMATCH");
-  const testOnly = [difficultyLevel, difficultyMessageRef, oppositionEffects, oppositionTakeOut];
+  const testOnly = [difficultyLevel, difficultyMessageRef, oppositionEffects, oppositionTakeOut, staticComplication];
   if ( (type === "contest") && testOnly.some(value => value !== undefined) ) return fail("FLOW_TYPE_MISMATCH");
   if ( rollsOf(type, state).length > 0 ) return fail("INITIAL_ROLLS_PRESENT");
 
   const modelOnly = type === "contest" ? { usedAgainstLoser: null } : {
+    staticComplication,
     difficultyLevel: difficultyLevel ?? null,
     difficultyMessageRef: difficultyMessageRef ?? null,
     oppositionEffects: oppositionEffects ?? [],
