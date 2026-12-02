@@ -7,7 +7,20 @@ dice pools, tests and contests. Players can settle plot point gains and spends o
 The GM can manage the bank, review balances, and track assets and complications during play.
 The system is still in development, and world data may change between releases.
 
+## Installing
+
+In Foundry's Setup, go to **Game Systems → Install System** and paste this manifest URL:
+
+```
+https://github.com/big-egg-o/cortex-prime/releases/latest/download/system.json
+```
+
+Foundry then offers updates whenever a newer release is published. Each release lists its
+changes on the [releases page](https://github.com/big-egg-o/cortex-prime/releases).
+
 ## Trying the character sheets
+
+These sheets are on `main` and not yet in a release.
 
 Back up the world in Foundry Setup before opening it with this version. In a test world, use
 **Create Actor → Player character** or **GMC**. **Game Configuration → Layout for all player
