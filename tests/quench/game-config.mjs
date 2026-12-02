@@ -327,6 +327,8 @@ export function registerGameConfigBatch(quench) {
           exported.mods.startingPlotPoints.enabled = true;
           exported.mods.staticDifficulty.enabled = true;
           exported.mods.statementsAsDistinctionAlternates.enabled = true;
+          exported.mods.roles.enabled = true;
+          exported.traitSets[1].features.roles = true;
           exported.traitSets = exported.traitSets.filter(set => set.id !== exported.traitSets.at(-1).id);
           exported.actorKinds = exported.actorKinds.map(kind => ({
             ...kind, traitSetIds: kind.traitSetIds.filter(id => exported.traitSets.some(set => set.id === id))
@@ -361,6 +363,8 @@ export function registerGameConfigBatch(quench) {
             assert.isTrue(getGameConfig().mods.startingPlotPoints.enabled, "SP-04");
             assert.isTrue(getGameConfig().mods.staticDifficulty.enabled, "SD-05");
             assert.isTrue(getGameConfig().mods.statementsAsDistinctionAlternates.enabled, "SA-04");
+            assert.isTrue(getGameConfig().mods.roles.enabled, "RO-06");
+            assert.isTrue(getGameConfig().traitSets[1].features.roles, "RO-06");
             assert.equal(pc.system.plotPoints, 3);
             assert.equal(getBank(), bank);
             assert.deepEqual(ledger(), previousEntries);

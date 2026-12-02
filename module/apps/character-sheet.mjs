@@ -58,6 +58,7 @@ import CharacterData from "../data/actor/character.mjs";
 import { getGameConfig } from "../config/settings.mjs";
 import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLOCKS } from "../rules/actor-layout.mjs";
 import { modEnabled } from "../rules/mods.mjs";
+import { roleGuidance } from "../rules/roles.mjs";
 import { checkCharacterUpdate } from "../rules/traits.mjs";
 import {
   DESCRIPTION_INPUTS, FREE_NAME_INPUTS, FREE_RATING_INPUTS, NAME_INPUTS, NEW_RATING_INPUTS, RATING_INPUTS, SET_SFX_INPUTS,
@@ -304,6 +305,8 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       const definition = config.traitSets.find(def => def.id === set.id);
       const showCreationGuidance = editMode && this.actor.type === "pc" && definition?.role === "distinctions"
         && definition.hasDice && !definition.multiDice;
+      const showRoleGuidance = editMode && this.actor.type === "pc" && definition?.features?.roles === true
+        && definition.hasDice && modEnabled(config, "roles");
       const traits = [];
       const fallbackTraits = [];
       for ( const trait of set.traits ) {
@@ -317,8 +320,9 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
         fallback: fallbackTraits.length ? { die: `d${fallbackTraits[0].fallbackDie}`, traits: fallbackTraits } : null,
         canLoseDice: this.actor.type === "gmc" && set.id === DEFAULT_MOB_SET && set.multiDice,
         wide: definition?.role === "distinctions" || definition?.features?.statements,
-        creationGuidance: showCreationGuidance && i18n.localize(modEnabled(config, "ratingDistinctions")
-          ? "CORTEX.Sheet.Design.RatedDistinctions" : "CORTEX.Sheet.Design.CoreDistinctions"),
+        creationGuidance: (showCreationGuidance && i18n.localize(modEnabled(config, "ratingDistinctions")
+          ? "CORTEX.Sheet.Design.RatedDistinctions" : "CORTEX.Sheet.Design.CoreDistinctions"))
+          || (showRoleGuidance && CharacterSheet.#roleGuidanceText(set.traits)),
         canShutDown: set.canShutDown && this.isEditable,
         shutDownLabel: i18n.format(set.shutDown ? "CORTEX.Sheet.ShutDown.ClearSet" : "CORTEX.Sheet.ShutDown.SetSet",
           { set: set.name }),
@@ -410,6 +414,23 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
         ? game.i18n.format("CORTEX.Sheet.AddDie", { trait: name })
         : game.i18n.format("CORTEX.Sheet.Die", { trait: name, number: slot.index + 1 })
     }));
+  }
+
+  /**
+   * The Roles (MOD) creation guidance for a set's traits (Handbook p. 58): the usual array for
+   * the set's number of roles, and whether the character's ratings differ from it. A trait the
+   * character holds no entry for counts as unrated.
+   * @param {{entryId: string|null, dice: number[]}[]} traits
+   * @returns {string}
+   */
+  static #roleGuidanceText(traits) {
+    const i18n = game.i18n;
+    const guidance = roleGuidance(traits.map(trait => (trait.entryId === null ? [] : trait.dice)));
+    if ( guidance.countOutside ) return i18n.format("CORTEX.Sheet.Design.RolesCount", { count: guidance.count });
+    const usual = i18n.format("CORTEX.Sheet.Design.RolesUsual", {
+      count: guidance.count, array: guidance.usual.map(die => `d${die}`).join(" ")
+    });
+    return guidance.matches ? usual : `${usual} ${i18n.localize("CORTEX.Sheet.Design.RolesDiffer")}`;
   }
 
   /**

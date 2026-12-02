@@ -352,6 +352,9 @@
       "Design": {
         "CoreDistinctions": "A starting PC usually has three distinctions at d8.",
         "RatedDistinctions": "Choose a die from d4 to d12 for each distinction. Aim for a d8 average across the set. Your game may use more than three.",
+        "RolesUsual": "With {count} roles, a starting PC usually rates them {array}.",
+        "RolesDiffer": "These ratings differ from that array. Keep them if your table agrees.",
+        "RolesCount": "A game usually uses three to six roles. This set has {count}.",
         "PcLayout": "Layout for all player characters",
         "NoPcLayout": "Choose a player-character layout in Game Configuration.",
         "PlotPoints": "Plot points",
@@ -470,7 +473,8 @@
         "ratingDistinctions": "Rating Distinctions (Handbook p. 50)",
         "startingPlotPoints": "Starting Plot Points: +1 per player each session (Handbook p. 29)",
         "staticDifficulty": "Static Difficulty (Handbook p. 25)",
-        "statementsAsDistinctionAlternates": "Statements as Distinction Alternates (Handbook p. 66)"
+        "statementsAsDistinctionAlternates": "Statements as Distinction Alternates (Handbook p. 66)",
+        "roles": "Roles (Handbook p. 58)"
       },
       "Alternates": {
         "Setup": "The PC sheet hides distinctions. Turn on Trait statements for another set in the PC layout.",
@@ -546,7 +550,8 @@
         "shutDown": "Can be shut down",
         "multiDiceChallenges": "Challenge ratings of several dice",
         "signatureAssets": "Signature assets",
-        "sessionRelationships": "Relationships bought for a session"
+        "sessionRelationships": "Relationships bought for a session",
+        "roles": "Roles (with the Roles mod)"
       },
       "Errors": {
         "INVALID_GAME_CONFIG": "The configuration can't be read.",

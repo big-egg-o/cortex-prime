@@ -271,6 +271,50 @@ export function registerCharacterSheetBatch(quench) {
           }
         });
 
+        it("shows the usual roles array beside a set marked Roles while the mod is on (RO-03, RO-04, RO-06)", async () => {
+          const config = defaultGameConfig();
+          traitSetById(config, ATTRIBUTES).features.roles = true;
+          await storeConfig(config);
+          const system = {
+            kindId: PC_KIND,
+            traits: {
+              [ATTRIBUTES]: { shutDown: false, sfx: [], entries: [
+                { id: newId(), defId: PHYSICAL, name: "Physical", dice: [10], sfx: [] },
+                { id: newId(), defId: "cpAttrMental0000", name: "Mental", dice: [8], sfx: [] },
+                { id: newId(), defId: SOCIAL, name: "Social", dice: [4], sfx: [{ text: "Smooth", unlocked: false }] }
+              ] }
+            }
+          };
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Roles", type: "pc", system, flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const before = actor.system.toObject();
+          const sheet = await openSheet(actor);
+          const guidance = () => [...sheet.element.querySelectorAll(".cp-creation-guidance")]
+            .filter(el => el.closest("fieldset").dataset.setId === ATTRIBUTES);
+          const usual = game.i18n.format("CORTEX.Sheet.Design.RolesUsual", { count: 3, array: "d10 d8 d4" });
+          const editing = nextRender(sheet);
+          sheet.element.querySelector('[data-action="toggleEdit"]').click();
+          await editing;
+          assert.lengthOf(guidance(), 0);
+          for ( const enabled of [true, false, true] ) {
+            config.mods.roles.enabled = enabled;
+            const rendered = nextRender(sheet);
+            await storeConfig(config);
+            await rendered;
+            assert.lengthOf(guidance(), enabled ? 1 : 0);
+            if ( enabled ) assert.equal(guidance()[0].textContent.trim(), usual);
+            assert.deepEqual(actor.system.toObject(), before);
+          }
+          const changed = nextRender(sheet);
+          await actor.update({ [`system.traits.${ATTRIBUTES}.entries`]: before.traits[ATTRIBUTES].entries.map(
+            entry => (entry.defId === SOCIAL ? { ...entry, dice: [6] } : entry)) });
+          await changed;
+          assert.equal(guidance()[0].textContent.trim(),
+            `${usual} ${game.i18n.localize("CORTEX.Sheet.Design.RolesDiffer")}`);
+          assert.deepEqual(actor.system.toObject().traits[ATTRIBUTES].entries.map(entry => entry.dice), [[10], [8], [6]]);
+        });
+
         it("makes a PC copy with working ratings and an independent id, leaving the classic source intact", async () => {
           const original = await createCharacter(pcSystem().system);
           const before = original.toObject();
