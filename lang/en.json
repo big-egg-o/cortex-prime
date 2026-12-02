@@ -176,7 +176,8 @@
         "OVERFLOW_NOT_PENDING": "No effect die past d12 is waiting for a choice.",
         "INVALID_OVERFLOW_CHOICE": "That choice isn't available, or it doesn't say which effect die past d12 it is for.",
         "INVALID_HIGH_STAKES": "High stakes can only be switched on or off.",
-        "UNKNOWN_DIFFICULTY_LEVEL": "That isn't one of the difficulty levels."
+        "UNKNOWN_DIFFICULTY_LEVEL": "That isn't one of the difficulty levels.",
+        "STATIC_DIFFICULTY_DISABLED": "Static Difficulty is disabled in this world."
       },
       "DifficultyLevels": {
         "veryEasy": "Very Easy",
@@ -205,8 +206,10 @@
         "DifficultyOrigin": {
           "card": "From a roll",
           "deleted": "From a roll (card deleted)",
-          "typed": "Entered by hand"
+          "typed": "Entered by hand",
+          "static": "Static difficulty"
         },
+        "ComplicationBonus": "+{amount} from complication",
         "OppositionEffects": "Opposition's effect dice:",
         "OppositionTakeOut": "The setter chose the take-out or victory for an effect die past d12.",
         "RollOrigin": {
@@ -298,7 +301,10 @@
         "NoActor": "None",
         "GMSide": "GM",
         "Difficulty": "Difficulty",
-        "Card": "Difficulty roll",
+        "Card": "Difficulty source",
+        "Static": "Static difficulty",
+        "ChooseLevel": "Choose a level",
+        "ComplicationRoll": "Complication roll (0 if none)",
         "TypedDifficulty": "Typed difficulty",
         "Level": "Level",
         "NoLevel": "None",
@@ -344,6 +350,8 @@
     },
     "Sheet": {
       "Design": {
+        "CoreDistinctions": "A starting PC usually has three distinctions at d8.",
+        "RatedDistinctions": "Choose a die from d4 to d12 for each distinction. Aim for a d8 average across the set. Your game may use more than three.",
         "PcLayout": "Layout for all player characters",
         "NoPcLayout": "Choose a player-character layout in Game Configuration.",
         "PlotPoints": "Plot points",
@@ -457,6 +465,17 @@
     },
     "Config": {
       "Title": "Game configuration",
+      "Mods": "Optional mods",
+      "Mod": {
+        "ratingDistinctions": "Rating Distinctions (Handbook p. 50)",
+        "startingPlotPoints": "Starting Plot Points: +1 per player each session (Handbook p. 29)",
+        "staticDifficulty": "Static Difficulty (Handbook p. 25)",
+        "statementsAsDistinctionAlternates": "Statements as Distinction Alternates (Handbook p. 66)"
+      },
+      "Alternates": {
+        "Setup": "The PC sheet hides distinctions. Turn on Trait statements for another set in the PC layout.",
+        "Active": "PCs use their statement-bearing traits in place of distinctions. Stored distinctions return when you turn this off."
+      },
       "MenuName": "Game configuration",
       "MenuLabel": "Configure trait sets and actor kinds",
       "MenuHint": "The trait sets this game uses and the actor kinds that bundle them. Changing them never rewrites actors.",
@@ -557,6 +576,7 @@
       "RecordGain": "Record 1 PP gained (SFX)",
       "RecordSpend": "Record 1 PP spent (SFX)",
       "StartSession": "Start session",
+      "AdditiveSessionHint": "Adds 1 PP per assigned player to their PC and 1 per player ({playerCount}) to the bank.",
       "StartSessionHint": "Raises each assigned PC below 1 PP to 1 and adds 1 PP per player ({playerCount}) to the bank.",
       "NoPcs": "No player characters yet.",
       "Entry": "{name}: {delta} PP ({reason}), now {balance}",

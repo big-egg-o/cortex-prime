@@ -242,7 +242,7 @@ export function prepareContestCardContext(message, user = game.user) {
   let difficulty = null;
   if ( isTest ) {
     const flow = system.flow;
-    const origin = originOf(flow.difficultyMessageRef);
+    const origin = flow.staticComplication != null ? "static" : originOf(flow.difficultyMessageRef);
     difficulty = {
       total: state.difficulty,
       level: flow.difficultyLevel
@@ -252,6 +252,7 @@ export function prepareContestCardContext(message, user = game.user) {
       effects: (flow.oppositionEffects ?? []).map(({ id, size }) => ({ id, size })),
       takeOut: flow.oppositionTakeOut === true
     };
+    if ( origin === "static" ) difficulty.complication = flow.staticComplication;
   }
 
   let status;

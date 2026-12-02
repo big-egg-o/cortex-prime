@@ -341,6 +341,43 @@ describe("starting a test from a roll card (dispatchStartRequest)", () => {
   });
 });
 
+describe("starting a test with static difficulty", () => {
+  const request = (level, complication = 0) => ({
+    action: "start", type: "test", sides: testStartSides(), staticDifficulty: { level, complication }
+  });
+  const dispatch = (req, enabled = true) => dispatchStartRequest({
+    sender: PLAYER_ONE, request: req, actors: actorsFor(P1), staticDifficultyEnabled: enabled
+  });
+  it.each([["veryEasy", 3], ["easy", 7], ["challenging", 11], ["hard", 15], ["veryHard", 19]])(
+    "SD-02: %s has a base target of %i", (level, target) => {
+      expect(dispatch(request(level)).value.state.difficulty).toBe(target);
+    }
+  );
+  it("SD-03: snapshots Hard plus a rolled 4, with no opposition effects", () => {
+    const start = unwrap(dispatch(request("hard", 4)), "start");
+    const { flow } = unwrap(initialSystem(start), "mapping");
+    expect(flow).toMatchObject({ difficulty: 19, difficultyLevel: "hard", staticComplication: 4,
+      difficultyMessageRef: null, oppositionEffects: [], oppositionTakeOut: false });
+    for ( const [total, success] of [[19, false], [20, true]] ) {
+      const roll = unwrap(contestRollFromTotal("roller", total), "roll");
+      expect(unwrap(addTestRoll(start.state, roll), "test roll").success).toBe(success);
+    }
+  });
+  it("refuses static starts with the switch off, conflicting sources, or contest sides", () => {
+    expect(dispatch(request("easy"), false)).toEqual(REFUSED("STATIC_DIFFICULTY_DISABLED"));
+    for ( const req of [{ ...request("easy"), difficulty: 7 }, { ...request("easy"), difficultyMessageId: GM_CARD },
+      { ...contestStart(), staticDifficulty: request("hard").staticDifficulty }] ) {
+      expect(dispatch(req)).toEqual(REFUSED("MALFORMED_REQUEST"));
+    }
+  });
+  it("refuses an unknown level or invalid complication contribution", () => {
+    expect(dispatch(request("impossible"))).toEqual(REFUSED("UNKNOWN_DIFFICULTY_LEVEL"));
+    for ( const roll of [null, -1, 1.5, "4", Number.MAX_SAFE_INTEGER] ) {
+      expect(dispatch(request("easy", roll))).toEqual(REFUSED("INVALID_TOTAL"));
+    }
+  });
+});
+
 describe("starting a test with a typed difficulty", () => {
   it("a typed 13 has no level, no card, no opposition effect dice and an unknown take-out", () => {
     expect(start(PLAYER_ONE, typedTest(13))).toEqual({

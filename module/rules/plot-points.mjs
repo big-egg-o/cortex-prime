@@ -103,13 +103,15 @@ export function changeBalance(balance, delta) {
  *   the session, in the order the result keeps
  * @param {number} input.bank - what the bank holds before the session starts
  * @param {number} input.playerCount - the number of players the bank is paid for
+ * @param {string[]} [input.bonusRecipients] - Starting Plot Points (MOD), Handbook p. 29: one PC id per
+ *   participating player for the additive variant. Omit for the Core floor.
  * @returns {import("./types.mjs").EngineResult<{
  *   players: {actorId: string, balance: number, gained: number}[], bank: number, bankGained: number
  * }>}
  */
 export function startSession(input) {
   if ( !isPlainObject(input) || !Array.isArray(input.players) ) return fail("INVALID_PP_INPUT");
-  const { players, bank, playerCount } = input;
+  const { players, bank, playerCount, bonusRecipients } = input;
   const seen = new Set();
   for ( const player of players ) {
     if ( !isPlainObject(player) || !isNonEmptyString(player.actorId) || seen.has(player.actorId) ) {
@@ -121,10 +123,19 @@ export function startSession(input) {
   if ( !isWholeFrom(bank, 0) ) return fail("INVALID_PP_AMOUNT");
   if ( !isWholeFrom(playerCount, 0) ) return fail("INVALID_PP_INPUT");
 
+  const bonuses = new Map();
+  if ( bonusRecipients !== undefined ) {
+    if ( !Array.isArray(bonusRecipients) || bonusRecipients.length !== playerCount ) return fail("INVALID_PP_INPUT");
+    for ( const id of bonusRecipients ) {
+      if ( !seen.has(id) ) return fail("INVALID_PP_INPUT");
+      bonuses.set(id, (bonuses.get(id) ?? 0) + 1);
+    }
+    if ( bonuses.size !== players.length ) return fail("INVALID_PP_INPUT");
+  }
   return ok({
     players: players.map(({ actorId, balance }) => {
-      const raised = Math.max(balance, 1);
-      return { actorId, balance: raised, gained: raised - balance };
+      const gained = bonuses.get(actorId) ?? Math.max(1 - balance, 0);
+      return { actorId, balance: balance + gained, gained };
     }),
     bank: bank + playerCount,
     bankGained: playerCount

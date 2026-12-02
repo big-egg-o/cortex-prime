@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_PC_KIND, pcLayoutId } from "../../module/rules/actor-layout.mjs";
-import { applyConfigForm, deleteActorKind } from "../../module/config/game-config-draft.mjs";
+import { applyConfigForm, deleteActorKind, statementAlternateHint } from "../../module/config/game-config-draft.mjs";
 import { characterSheetView } from "../../module/apps/character-sheet-data.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import { addTraitDice, poolTraitReport, traitPoolDice } from "../../module/rules/pool-traits.mjs";
@@ -9,6 +9,43 @@ const config = defaultGameConfig();
 const system = { kindId: null, traits: {}, freeTraits: [], blocks: [] };
 
 describe("native character layouts", () => {
+  it("SA-01 to SA-03: replaces renamed PC distinctions while retaining stored entries and GMC blocks", () => {
+    const world = defaultGameConfig();
+    const [distinctions, attributes] = world.traitSets;
+    distinctions.name = "Callings";
+    attributes.features.statements = true;
+    const pc = { ...system, traits: {
+      [distinctions.id]: { entries: [{ id: "originalCalling1", name: "Guide", dice: [8], sfx: [{ text: "Trail", unlocked: true }] }] },
+      [attributes.id]: { entries: [{ id: "physicalEntry001", defId: attributes.traits[0].id, dice: [6], statement: "I stand my ground." }] }
+    } };
+    const before = structuredClone(pc);
+    const original = actorLayout("pc", pc, world);
+    world.mods.statementsAsDistinctionAlternates = { enabled: true };
+    const layout = actorLayout("pc", pc, world);
+    expect(layout.traitSetIds).toEqual(original.traitSetIds.filter(id => id !== distinctions.id));
+    const view = characterSheetView(pc, world, layout);
+    const trait = view.sets.find(s => s.id === attributes.id).traits[0];
+    expect(trait).toMatchObject({ canChallenge: true, canHinder: false });
+    expect(view.others.sets[0].traits[0].dice).toEqual([8]);
+    expect(actorLayout("gmc", { blocks: [distinctions.id] }, world).traitSetIds).toEqual([distinctions.id]);
+    expect(actorLayout("character", { kindId: original.id }, world)).toEqual(original);
+    world.mods.statementsAsDistinctionAlternates.enabled = false;
+    expect(actorLayout("pc", pc, world)).toEqual(original);
+    expect(pc).toEqual(before);
+  });
+
+  it("SA-04: guides setup until a statement-bearing set is in the selected PC layout", () => {
+    const world = defaultGameConfig();
+    expect(statementAlternateHint(world)).toBeNull();
+    world.mods.statementsAsDistinctionAlternates = { enabled: true };
+    world.traitSets[0].features.statements = true;
+    expect(statementAlternateHint(world)).toBe("CORTEX.Config.Alternates.Setup");
+    world.traitSets[1].features.statements = true;
+    expect(statementAlternateHint(world)).toBe("CORTEX.Config.Alternates.Active");
+    world.pcKindId = null;
+    expect(statementAlternateHint(world)).toBe("CORTEX.Config.Alternates.Setup");
+    expect(validateGameConfig(world).ok).toBe(true);
+  });
   it("uses one world layout for every PC, even after renaming or replacing the default kind", () => {
     expect(pcLayoutId(config)).toBe(DEFAULT_PC_KIND);
     const next = applyConfigForm(config, { pcKindId: config.actorKinds[1].id });

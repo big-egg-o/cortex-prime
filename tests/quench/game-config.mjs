@@ -11,6 +11,7 @@ import {
   GAME_CONFIG_SETTING, getGameConfig, isGameConfigInvalid, setGameConfig
 } from "../../module/config/settings.mjs";
 import { buildConfigExport, defaultGameConfig, validateGameConfig } from "../../module/rules/index.mjs";
+import { getBank } from "../../module/plot-points/accounts.mjs";
 
 /**
  * Waits until a check passes, for what the app does after an event it doesn't await.
@@ -285,6 +286,27 @@ export function registerGameConfigBatch(quench) {
       });
 
       describe("export and import (M5 · MS-D5, MS-D6)", () => {
+        it("saves the Rating Distinctions checkbox in either direction", async () => {
+          await setGameConfig(defaultGameConfig());
+          const app = new GameConfigApp();
+          await app.render({ force: true });
+          try {
+            for ( const enabled of [true, false] ) {
+              const field = app.element.querySelector('[name="mods.ratingDistinctions.enabled"]');
+              assert.equal(field.checked, !enabled);
+              field.click();
+              await waitFor(() => app.draft.mods.ratingDistinctions.enabled === enabled);
+              assert.equal(getGameConfig().mods.ratingDistinctions.enabled, !enabled);
+              await save(app);
+              await app.render();
+              assert.equal(getGameConfig().mods.ratingDistinctions.enabled, enabled);
+            }
+          }
+          finally {
+            await app.close();
+          }
+        });
+
         it("offers Export and Import buttons", async () => {
           const app = new GameConfigApp();
           await app.render({ force: true });
@@ -301,6 +323,10 @@ export function registerGameConfigBatch(quench) {
           await setGameConfig(defaultGameConfig());
           const exported = defaultGameConfig();
           exported.traitSets[0].name = "Imported name";
+          exported.mods.ratingDistinctions.enabled = true;
+          exported.mods.startingPlotPoints.enabled = true;
+          exported.mods.staticDifficulty.enabled = true;
+          exported.mods.statementsAsDistinctionAlternates.enabled = true;
           exported.traitSets = exported.traitSets.filter(set => set.id !== exported.traitSets.at(-1).id);
           exported.actorKinds = exported.actorKinds.map(kind => ({
             ...kind, traitSetIds: kind.traitSetIds.filter(id => exported.traitSets.some(set => set.id === id))
@@ -309,20 +335,42 @@ export function registerGameConfigBatch(quench) {
             name: "[Quench] import check", type: "character", system: { kindId: getGameConfig().actorKinds[0].id }
           });
           const before = foundry.utils.deepClone(actor.system.toObject().traits);
+          const bank = getBank();
+          const ledger = () => game.messages.filter(m => m.type === "plotPoints").map(m => m.id);
+          const previousEntries = ledger();
           const app = new GameConfigApp();
-          await app.render({ force: true });
+          let pc, player;
           try {
+            pc = await Actor.implementation.create({ name: "[Quench] import wallet", type: "pc", system: { plotPoints: 3 } });
+            player = await getDocumentClass("User").create({
+              name: "[Quench] import player", role: CONST.USER_ROLES.PLAYER, character: pc.id
+            });
+            await app.render({ force: true });
             const result = await app.importText(buildConfigExport(exported, "test"));
             assert.isTrue(result.ok);
             assert.equal(app.draft.traitSets[0].name, "Imported name");
+            assert.isTrue(app.draft.mods.startingPlotPoints.enabled);
+            assert.isFalse(getGameConfig().mods.startingPlotPoints.enabled);
+            assert.equal(pc.system.plotPoints, 3);
+            assert.equal(getBank(), bank);
+            assert.deepEqual(ledger(), previousEntries);
             assert.notEqual(getGameConfig().traitSets[0].name, "Imported name", "nothing is stored before Save");
             await save(app);
             assert.equal(getGameConfig().traitSets[0].name, "Imported name");
+            assert.isTrue(getGameConfig().mods.ratingDistinctions.enabled, "RD-06");
+            assert.isTrue(getGameConfig().mods.startingPlotPoints.enabled, "SP-04");
+            assert.isTrue(getGameConfig().mods.staticDifficulty.enabled, "SD-05");
+            assert.isTrue(getGameConfig().mods.statementsAsDistinctionAlternates.enabled, "SA-04");
+            assert.equal(pc.system.plotPoints, 3);
+            assert.equal(getBank(), bank);
+            assert.deepEqual(ledger(), previousEntries);
             assert.lengthOf(getGameConfig().traitSets, exported.traitSets.length);
             assert.deepEqual(actor.system.toObject().traits, before, "actors are never rewritten (ADR-037)");
           }
           finally {
             await app.close();
+            await player?.delete();
+            await pc?.delete();
             await actor.delete();
           }
         });

@@ -303,6 +303,13 @@ export function registerContestModelBatch(quench) {
       });
 
       describe("loading and migration", () => {
+        it("reads a pre-mod test as non-static and retains its original target", () => {
+          const { system } = tc44Test();
+          delete system.flow.staticComplication;
+          const flow = new ContestData(system, { strict: true }).toObject().flow;
+          assert.isNull(flow.staticComplication);
+          assert.equal(flow.difficulty, system.flow.difficulty);
+        });
         it("TC-44 deleting the linked poolRoll message changes nothing in how the contest message reads", async () => {
           const { pool, rolled, selection, resolution } = tc44PoolRoll();
           const poolMessage = await create("poolRoll", {
@@ -371,7 +378,7 @@ export function registerContestModelBatch(quench) {
           assert.deepEqual(
             sorted(Object.keys(test.fields)),
             sorted([
-              "type", ...TEST_STATE_KEYS, "difficultyLevel", "difficultyMessageRef", "oppositionEffects", "oppositionTakeOut"
+              "type", ...TEST_STATE_KEYS, "difficultyLevel", "difficultyMessageRef", "oppositionEffects", "oppositionTakeOut", "staticComplication"
             ])
           );
           assert.deepEqual(sorted(Object.keys(contest.fields.rolls.element.fields)), sorted([...ROLL_KEYS, "userId"]));

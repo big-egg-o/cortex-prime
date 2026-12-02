@@ -15,7 +15,7 @@ import {
 import { DIE_SIZES } from "../../rules/types.mjs";
 import { checkMigrations, defineMigrations, migrateSourceInPlace } from "../migration-runner.mjs";
 
-const { ArrayField, BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
+const { ArrayField, BooleanField, NumberField, ObjectField, SchemaField, StringField } = foundry.data.fields;
 const { isValidId } = foundry.data.validators;
 
 /** Migrations of the stored configuration; version 1 is the first schema. */
@@ -108,6 +108,8 @@ export default class GameConfigData extends foundry.abstract.DataModel {
       schemaVersion: new NumberField({
         required: true, nullable: false, integer: true, min: 1, initial: GAME_CONFIG_SCHEMA_VERSION
       }),
+      // Preserve the mod keys for validateJoint, including unknown ids in stored data.
+      mods: new ObjectField({ required: true, nullable: false, initial: () => ({}) }),
       traitSets: new ArrayField(new SchemaField(traitSetSchema())),
       pcKindId: new StringField({ required: false, nullable: true, blank: false, initial: undefined, validate: isValidId }),
       actorKinds: new ArrayField(new SchemaField(actorKindSchema()))

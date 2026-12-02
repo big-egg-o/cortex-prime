@@ -39,13 +39,13 @@ function testSides() {
 function difficultyCard(oppositionTakeOut = false) {
   return {
     difficultyLevel: "challenging", difficultyMessageRef: DIFFICULTY_CARD, oppositionEffects: [{ id: "e1", size: 8 }],
-    oppositionTakeOut
+    oppositionTakeOut, staticComplication: null
   };
 }
 
 /** @returns {object} a test's model-only fields for a typed difficulty: no card, so the take-out is unknown */
 function noCard() {
-  return { difficultyLevel: null, difficultyMessageRef: null, oppositionEffects: [], oppositionTakeOut: null };
+  return { difficultyLevel: null, difficultyMessageRef: null, oppositionEffects: [], oppositionTakeOut: null, staticComplication: null };
 }
 
 /**
@@ -216,7 +216,7 @@ describe("a new test or contest (initialSystem)", () => {
         schemaVersion: 1, revision: 0, startedBy: PLAYER, sides: testSides(),
         flow: {
           type: "test", ...state, difficultyLevel: null, difficultyMessageRef: null, oppositionEffects: [],
-          oppositionTakeOut: null
+          oppositionTakeOut: null, staticComplication: null
         }
       }
     });
@@ -548,7 +548,7 @@ describe("guards", () => {
     }
   });
 
-  it("TC-44 the stored test flow has exactly the documented fields, the four test-only ones included", () => {
+  it("TC-44 the stored test flow has exactly the documented fields, including its difficulty source", () => {
     const state = unwrap(createTest({ difficulty: 13 }), "createTest");
     const created = unwrap(initialSystem({
       type: "test", state, startedBy: PLAYER, sides: testSides(), ...difficultyCard(true)
@@ -557,7 +557,7 @@ describe("guards", () => {
 
     const testFlowKeys = [
       "closed", "difficulty", "difficultyLevel", "difficultyMessageRef", "heroicAppliedTo", "heroicSteps", "highStakes",
-      "margin", "oppositionEffects", "oppositionTakeOut", "roll", "success", "type"
+      "margin", "oppositionEffects", "oppositionTakeOut", "roll", "staticComplication", "success", "type"
     ];
     expect(Object.keys(created.flow).sort()).toEqual(testFlowKeys);
     expect(Object.keys(stored.flow).sort()).toEqual(testFlowKeys);

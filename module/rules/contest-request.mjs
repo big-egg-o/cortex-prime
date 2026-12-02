@@ -47,7 +47,7 @@ import {
   closeTest, contestConsequence, contestRollFromResolution, contestRollFromTotal, createContest, createTest, giveIn,
   setContestHighStakes, setTestHighStakes
 } from "./contest.mjs";
-import { DIFFICULTY_LEVELS } from "./outcome.mjs";
+import { DIFFICULTY_LEVELS, staticDifficulty } from "./outcome.mjs";
 import { fail, ok } from "./result.mjs";
 import { OVERFLOW_PENDING } from "./roll.mjs";
 
@@ -552,14 +552,14 @@ export function checkStartRequest({ sender, request } = {}) {
 
 /**
  * A request to start a test or contest (ADR-027, Step 4.4 S3 proposal review). A test has exactly
- * one of `difficulty` (typed by hand) and `difficultyMessageId` (a roll card), and a level only with
- * a card; a contest has none of the three.
+ * one source: a typed target, a roll card, or the optional static target. A contest has none.
  * @typedef {Object} StartRequest
  * @property {"start"} action
  * @property {string} type - "test" or "contest"
  * @property {StartSide[]} sides
  * @property {boolean} [highStakes] - the GM's flag (ADR-022)
  * @property {unknown} [difficulty] - a test's typed difficulty, checked by createTest
+ * @property {{level: string, complication: number}} [staticDifficulty] - a chart target and a rolled contribution
  * @property {string} [difficultyMessageId] - the poolRoll message that sets a test's difficulty
  * @property {string|null} [difficultyLevel] - with a card only: the level the card shows, or null
  */
@@ -576,6 +576,7 @@ export function checkStartRequest({ sender, request } = {}) {
  * @typedef {Object} StartInput
  * @property {RequestSender} sender
  * @property {StartRequest} request
+ * @property {boolean} [staticDifficultyEnabled=false] - the receiving GM's saved world policy
  * @property {PoolRollRecord|null} [difficultyCard=null] - the roll card `difficultyMessageId` names,
  *   or null when it wasn't found or the request names none
  * @property {Object<string, StartActor>} [actors={}] - keyed by actor UUID, for each actor the
@@ -593,6 +594,7 @@ export function checkStartRequest({ sender, request } = {}) {
  * @property {string} startedBy - the sender's userId
  * @property {StartSide[]} sides - new objects with exactly the StartSide fields
  * @property {import("./types.mjs").DifficultyLevel|null} [difficultyLevel] - test only
+ * @property {number} [staticComplication] - only for a test started from a chart target
  * @property {string|null} [difficultyMessageRef] - test only: the card's message id, or null
  * @property {import("./types.mjs").ContestEffect[]} [oppositionEffects] - test only: the card's
  *   effect dice as they stand at the start, or empty
@@ -601,7 +603,7 @@ export function checkStartRequest({ sender, request } = {}) {
  */
 
 /** A test's difficulty fields in a start request; a contest has none of them. */
-const DIFFICULTY_FIELDS = Object.freeze(["difficulty", "difficultyMessageId", "difficultyLevel"]);
+const DIFFICULTY_FIELDS = Object.freeze(["difficulty", "difficultyMessageId", "difficultyLevel", "staticDifficulty"]);
 
 /**
  * @param {unknown} side
@@ -616,8 +618,8 @@ function startSideComplete(side) {
 /**
  * Whether a start request is malformed: not a plain object, an action other than "start", sides
  * that aren't a list of complete sides, or difficulty fields that don't fit the type. A test has
- * exactly one of `difficulty` and `difficultyMessageId` (a non-empty string), and a level only with
- * a card; a contest has none of the three. The fields are checked against the type only when it is
+ * exactly one difficulty source. A roll card may carry a display level, and the static source
+ * carries its own chart level. The fields are checked against the type only when it is
  * test or contest, so an unknown type reaches checkStartRequest's UNSUPPORTED_ACTION. The type itself
  * and the values the engine checks (the typed difficulty, the level, high stakes) keep their own codes.
  * @param {unknown} request
@@ -629,6 +631,9 @@ function startMalformed(request) {
   if ( request.type === "contest" ) return DIFFICULTY_FIELDS.some(field => request[field] !== undefined);
   if ( request.type !== "test" ) return false;
   const fromCard = request.difficultyMessageId !== undefined;
+  if ( request.staticDifficulty !== undefined ) {
+    return !isPlainObject(request.staticDifficulty) || fromCard || request.difficulty !== undefined || request.difficultyLevel != null;
+  }
   if ( fromCard === (request.difficulty !== undefined) ) return true;
   return fromCard ? !isNonEmptyString(request.difficultyMessageId) : (request.difficultyLevel != null);
 }
@@ -690,7 +695,7 @@ function startActorProblem(sender, request, actors) {
  *   OVERFLOW_PENDING (the card's overflow choice is still open), UNKNOWN_DIFFICULTY_LEVEL,
  *   ACTOR_NOT_FOUND, NOT_YOUR_ACTOR, then createTest's INVALID_TOTAL for a typed difficulty
  */
-export function dispatchStartRequest({ sender, request, difficultyCard = null, actors = {} } = {}) {
+export function dispatchStartRequest({ sender, request, difficultyCard = null, actors = {}, staticDifficultyEnabled = false } = {}) {
   if ( startMalformed(request) ) return fail("MALFORMED_REQUEST");
   const checked = checkStartRequest({ sender, request });
   if ( !checked.ok ) return checked;
@@ -707,12 +712,21 @@ export function dispatchStartRequest({ sender, request, difficultyCard = null, a
   if ( type === "contest" ) return ok({ ...started, state: createContest({ highStakes }).value });
 
   if ( request.difficultyMessageId === undefined ) {
-    const state = createTest({ difficulty: request.difficulty, highStakes });
+    const snapshot = { difficultyLevel: null, difficultyMessageRef: null, oppositionEffects: [], oppositionTakeOut: null };
+    let difficulty = request.difficulty;
+    if ( request.staticDifficulty ) {
+      if ( staticDifficultyEnabled !== true ) return fail("STATIC_DIFFICULTY_DISABLED");
+      const { level, complication } = request.staticDifficulty;
+      const target = staticDifficulty(level, complication);
+      if ( !target.ok ) return target;
+      difficulty = target.value;
+      snapshot.difficultyLevel = level;
+      snapshot.staticComplication = complication;
+      snapshot.oppositionTakeOut = false;
+    }
+    const state = createTest({ difficulty, highStakes });
     if ( !state.ok ) return state;
-    return ok({
-      ...started, state: state.value, difficultyLevel: null, difficultyMessageRef: null, oppositionEffects: [],
-      oppositionTakeOut: null
-    });
+    return ok({ ...started, state: state.value, ...snapshot });
   }
   const resolution = difficultyCard.resolution;
   const state = createTest({ difficulty: resolution.total, highStakes });

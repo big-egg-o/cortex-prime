@@ -13,6 +13,7 @@
  * Foundry default).
  *
  * Usage:   node scripts/run-quench-players.mjs
+ * Uses the installed Edge by default. Set CP_TESTS_BROWSER_CHANNEL=chrome to use installed Chrome.
  * Passwords (only for users that have one): CP_TESTS_GM_PASSWORD, CP_TESTS_PLAYER1_PASSWORD and
  * CP_TESTS_PLAYER2_PASSWORD in the environment. Never pass them on the command line or store them
  * in a file.
@@ -20,7 +21,7 @@
 
 import { chromium } from "playwright-core";
 
-import { TIMEOUT_MS, fail, joinWorld } from "./foundry-session.mjs";
+import { BROWSER_CHANNEL, TIMEOUT_MS, fail, joinWorld } from "./foundry-session.mjs";
 
 const RELAY_MODULE = "/systems/cortex-prime/module/contest/relay.mjs";
 const GM_NAME = "Gamemaster";
@@ -79,8 +80,52 @@ async function seesRevision(page, messageId, revision) {
   ).then(() => true, () => false);
 }
 
+/** A test requested by one player and viewed by the other keeps the GM's accepted target. */
+async function checkStaticTest(gm, roller, observer, rollerId) {
+  const saved = await gm.evaluate(() => game.settings.get("cortex-prime", "gameConfig").toObject());
+  const configure = config => gm.evaluate(async value => {
+    const { setGameConfig } = await import("/systems/cortex-prime/module/config/settings.mjs");
+    const result = await setGameConfig(value);
+    if ( !result.ok ) throw new Error(result.code);
+  }, config);
+  const world = structuredClone(saved);
+  world.mods ??= {};
+  world.mods.staticDifficulty = { enabled: true };
+  const request = {
+    action: "start", type: "test", staticDifficulty: { level: "hard", complication: 4 },
+    sides: [
+      { key: "roller", userId: rollerId, actorUuid: null, label: "Player 1" },
+      { key: "setter", userId: null, actorUuid: null, label: "GM" }
+    ]
+  };
+  let id;
+  try {
+    await configure(world);
+    const started = await send(roller, request);
+    check("player 1 starts a static test over the query", started.ok, started);
+    if ( !started.ok ) return;
+    id = started.value.messageId;
+    await seesRevision(observer, id, 0);
+    const flow = (await stored(observer, id))?.system.flow;
+    check("player 2 sees Hard plus 4 as a target of 19", flow?.difficulty === 19 && flow?.staticComplication === 4, flow);
+    world.mods.staticDifficulty.enabled = false;
+    await configure(world);
+    const refused = await send(roller, request);
+    check("the GM refuses a stale static start after switching the mod off", refused.code === "STATIC_DIFFICULTY_DISABLED", refused);
+    const rolled = await send(roller, { action: "add-roll", messageId: id, revision: 0,
+      payload: { side: "roller", total: 19, effectSizes: [] } });
+    const updated = rolled.ok && await seesRevision(observer, id, 1) && (await stored(observer, id))?.system.flow;
+    check("the existing static test still resolves a tie as a failure on player 2's client",
+      updated?.success === false && updated?.staticComplication === 4, updated);
+  }
+  finally {
+    try { if ( id ) await gm.evaluate(id => game.messages.get(id)?.delete(), id); }
+    finally { await configure(saved); }
+  }
+}
+
 async function main() {
-  const browser = await chromium.launch({ channel: "msedge" });
+  const browser = await chromium.launch({ channel: BROWSER_CHANNEL });
   let gm = null;
   let messageId = null;
   try {
@@ -99,6 +144,7 @@ async function main() {
       }
     }
     console.log("Three sessions ready.\n");
+    await checkStaticTest(gm, p1, p2, p1Id);
 
     // Starting: the message is the GM's, and its starter is the player the server reports.
     const sides = [

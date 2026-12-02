@@ -171,6 +171,7 @@ function testFlowSchema() {
     closed: flagField(),
     difficultyLevel: new StringField({ required: true, nullable: true, choices: DIFFICULTY_LEVELS }),
     difficultyMessageRef: idField({ nullable: true }),
+      staticComplication: wholeField(0, { nullable: true }),
     oppositionEffects: new ArrayField(new SchemaField(effectSchema())),
     // May be empty and has no initial value, so a test stored before the field existed is cleaned to
     // null, "not known", with no schema-version step (ADR-021, Step 4.4 S3 proposal review).

@@ -7,7 +7,7 @@
  */
 
 import { DIE_SIZES } from "./types.mjs";
-import { checkMods } from "./mods.mjs";
+import { MOD_IDS, checkMods } from "./mods.mjs";
 
 /** The current version of the game configuration's shape. */
 export const GAME_CONFIG_SCHEMA_VERSION = 1;
@@ -426,6 +426,7 @@ export function defaultGameConfig() {
   const pcSets = ["cpSetDistinction", "cpSetAttributes0", "cpSetSkills00000"];
   return {
     schemaVersion: GAME_CONFIG_SCHEMA_VERSION,
+    mods: Object.fromEntries(MOD_IDS.map(id => [id, { enabled: false }])),
     traitSets: sets,
     actorKinds: [
       { id: "cpKindPlayerChar", name: "Player character", traitSetIds: [...pcSets], freeTraits: false },

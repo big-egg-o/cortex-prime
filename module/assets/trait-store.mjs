@@ -25,7 +25,7 @@ import { holdsPlotPoints, ledgerEntryData } from "../plot-points/accounts.mjs";
 import { ACT_THROUGH_FLAG, ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitFacts } from "./card-traits.mjs";
 import { TRAIT_SET_MARKS, markedTraitSets } from "../rules/game-config.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
-import { getGameConfig } from "../config/settings.mjs";
+import { getGameConfig, settingOperation } from "../config/world-settings.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
@@ -383,20 +383,6 @@ function storeSource(store) {
 async function writeStore(store) {
   await game.settings.set(SYSTEM_ID, TRAIT_STORE_SETTING, storeSource(store));
   return true;
-}
-
-/**
- * The batch operation that writes a world setting, as client-settings #setWorld does: an update of
- * the Setting document when one is stored, else its creation.
- * @param {string} key - the setting's key
- * @param {unknown} value - the value to store, before JSON
- * @returns {object}
- */
-function settingOperation(key, value) {
-  const current = game.settings.get(SYSTEM_ID, key, { document: true });
-  const json = JSON.stringify(value);
-  if ( current?._id ) return { action: "update", documentName: "Setting", updates: [{ _id: current._id, value: json }] };
-  return { action: "create", documentName: "Setting", data: [{ key: `${SYSTEM_ID}.${key}`, value: json }] };
 }
 
 /**

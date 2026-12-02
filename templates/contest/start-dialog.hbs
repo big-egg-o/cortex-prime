@@ -68,6 +68,24 @@
         </select>
       </div>
     </div>
+    {{#if offerStatic}}
+    <fieldset class="cp-static-only">
+      <legend>{{ localize "CORTEX.Contest.Start.Static" }}</legend>
+      <div class="form-group">
+        <label for="cp-static-level">{{ localize "CORTEX.Contest.Start.Level" }}</label>
+        <div class="form-fields">
+          <select id="cp-static-level" name="staticLevel" required>
+            <option value="">{{ localize "CORTEX.Contest.Start.ChooseLevel" }}</option>
+            {{#each staticLevels}}<option value="{{value}}">{{label}} ({{base}})</option>{{/each}}
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="cp-complication-roll">{{ localize "CORTEX.Contest.Start.ComplicationRoll" }}</label>
+        <div class="form-fields"><input id="cp-complication-roll" type="number" name="complication" value="0" min="0" step="1"></div>
+      </div>
+    </fieldset>
+    {{/if}}
     <div class="form-group cp-typed-only">
       <label for="cp-start-difficulty">{{ localize "CORTEX.Contest.Start.TypedDifficulty" }}</label>
       <div class="form-fields">

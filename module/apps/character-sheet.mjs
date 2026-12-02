@@ -57,6 +57,7 @@ import { changePlotPoints } from "../plot-points/accounts.mjs";
 import CharacterData from "../data/actor/character.mjs";
 import { getGameConfig } from "../config/settings.mjs";
 import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLOCKS } from "../rules/actor-layout.mjs";
+import { modEnabled } from "../rules/mods.mjs";
 import { checkCharacterUpdate } from "../rules/traits.mjs";
 import {
   DESCRIPTION_INPUTS, FREE_NAME_INPUTS, FREE_RATING_INPUTS, NAME_INPUTS, NEW_RATING_INPUTS, RATING_INPUTS, SET_SFX_INPUTS,
@@ -300,6 +301,9 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     });
     // The sheet's sections: the kind's sets, then its free traits, which belong to no set (TS-22).
     const sections = view.sets.map(set => {
+      const definition = config.traitSets.find(def => def.id === set.id);
+      const showCreationGuidance = editMode && this.actor.type === "pc" && definition?.role === "distinctions"
+        && definition.hasDice && !definition.multiDice;
       const traits = [];
       const fallbackTraits = [];
       for ( const trait of set.traits ) {
@@ -312,7 +316,9 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
         ...set, free: false, emptyText: i18n.localize("CORTEX.Sheet.NoTraits"), traits,
         fallback: fallbackTraits.length ? { die: `d${fallbackTraits[0].fallbackDie}`, traits: fallbackTraits } : null,
         canLoseDice: this.actor.type === "gmc" && set.id === DEFAULT_MOB_SET && set.multiDice,
-        wide: config.traitSets.some(def => def.id === set.id && (def.role === "distinctions" || def.features?.statements)),
+        wide: definition?.role === "distinctions" || definition?.features?.statements,
+        creationGuidance: showCreationGuidance && i18n.localize(modEnabled(config, "ratingDistinctions")
+          ? "CORTEX.Sheet.Design.RatedDistinctions" : "CORTEX.Sheet.Design.CoreDistinctions"),
         canShutDown: set.canShutDown && this.isEditable,
         shutDownLabel: i18n.format(set.shutDown ? "CORTEX.Sheet.ShutDown.ClearSet" : "CORTEX.Sheet.ShutDown.SetSet",
           { set: set.name }),

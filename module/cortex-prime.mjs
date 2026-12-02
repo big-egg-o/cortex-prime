@@ -51,11 +51,17 @@ Hooks.once("init", () => {
   Hooks.on("updateChatMessage", refreshPoolDestination);
   Hooks.on("deleteChatMessage", refreshPoolDestination);
   Hooks.on("updateUser", (user, changes) => {
+    if ( "character" in changes || "role" in changes ) PlotPointsApp.refresh();
     if ( user.id === game.user.id && foundry.utils.hasProperty(changes, "flags.cortex-prime.pool") ) {
       CharacterSheet.refreshPoolFooters();
     }
   });
-  registerSettings({ onGameConfigChange: () => CharacterSheet.renderOpenSheets() });
+  Hooks.on("createUser", () => PlotPointsApp.refresh());
+  Hooks.on("deleteUser", () => PlotPointsApp.refresh());
+  registerSettings({ onGameConfigChange: () => {
+    CharacterSheet.renderOpenSheets();
+    PlotPointsApp.refresh();
+  } });
   registerContestQuery();
   registerPlotPointSettings();
   Hooks.on("cortexPrimePlotPointsChanged", () => PlotPointsApp.refresh());

@@ -24,6 +24,7 @@
       <a data-action="show-roll" data-roll-id="{{ difficulty.messageId }}">{{ localize (concat "CORTEX.Contest.Card.DifficultyOrigin." difficulty.origin) }}</a>
       {{else}}
       {{ localize (concat "CORTEX.Contest.Card.DifficultyOrigin." difficulty.origin) }}
+        {{#if difficulty.complication}}({{ localize "CORTEX.Contest.Card.ComplicationBonus" amount=difficulty.complication }}){{/if}}
       {{/if}}
     </p>
     {{#if difficulty.effects.length}}

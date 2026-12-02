@@ -11,6 +11,8 @@
 import { openPoolBuilder, openPoolBuilderFor } from "../../module/apps/pool-builder.mjs";
 import { prepareContestCardContext } from "../../module/contest/contest-card.mjs";
 import { handleContestQuery } from "../../module/contest/relay.mjs";
+import { StartContestDialog, openStartDialog } from "../../module/contest/start-dialog.mjs";
+import { getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
 import { CONTEST_FLAG, holdOf, sendRollCard } from "../../module/contest/roll-card.mjs";
 import { initialSystem } from "../../module/data/chat/contest-mapping.mjs";
 import { POOL_ROLL_SCHEMA_VERSION } from "../../module/data/chat/pool-roll.mjs";
@@ -158,6 +160,36 @@ export function registerContestStartBatch(quench) {
       }
 
       describe("starting a test or contest through the relay", () => {
+        it("SD-03: a static difficulty entered in the dialog survives disabling the mod", async () => {
+          const previous = getGameConfig();
+          const config = getGameConfig();
+          config.mods.staticDifficulty = { enabled: true };
+          let dialog;
+          try {
+            assert.isTrue((await setGameConfig(config)).ok);
+            dialog = await openStartDialog();
+            const form = dialog.element;
+            assert.isFalse(form.querySelector(".cp-static-only").hidden);
+            form.elements.staticLevel.value = "hard";
+            form.elements.complication.value = "4";
+            const data = new foundry.applications.ux.FormDataExtended(form).object;
+            const request = StartContestDialog.buildRequest(data);
+            assert.deepEqual(request.staticDifficulty, { level: "hard", complication: 4 });
+            const started = await handleContestQuery(request, { user: game.user });
+            assert.isTrue(started.ok, started.code);
+            const message = track(started.value.messageId);
+            config.mods.staticDifficulty.enabled = false;
+            assert.isTrue((await setGameConfig(config)).ok);
+            const card = prepareContestCardContext(message, game.user);
+            assert.deepInclude(card.difficulty, { total: 19, complication: 4, origin: "static" });
+            assert.equal(card.difficulty.level.key, "hard");
+            assert.deepEqual(await handleContestQuery(request, { user: game.user }), { ok: false, code: "STATIC_DIFFICULTY_DISABLED" });
+          }
+          finally {
+            await dialog?.close();
+            await setGameConfig(previous);
+          }
+        });
         it("TC-03 p1 starts a test against the GM's card: a public message by the GM, as Ayla, storing exactly the candidate", async function() {
           needPlayers(this);
           const card = await tc03Card();

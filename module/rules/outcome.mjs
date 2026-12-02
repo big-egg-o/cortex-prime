@@ -19,6 +19,25 @@ const DIFFICULTY_DIE_SIZES = new Map([
  */
 export const DIFFICULTY_LEVELS = Object.freeze([...DIFFICULTY_DIE_SIZES.keys()]);
 
+/** Targets for the optional static test difficulty (Handbook p. 25). */
+const STATIC_TARGETS = new Map([
+  ["veryEasy", 3], ["easy", 7], ["challenging", 11], ["hard", 15], ["veryHard", 19]
+]);
+
+/**
+ * @param {string} level - the difficulty announced for the test
+ * @param {number} complication - the rolled contribution, or zero without a complication
+ * @returns {import("./types.mjs").EngineResult<number>} the target to beat
+ */
+export function staticDifficulty(level, complication) {
+  const base = STATIC_TARGETS.get(level);
+  if ( base === undefined ) return fail("UNKNOWN_DIFFICULTY_LEVEL");
+  if ( !Number.isSafeInteger(complication) || complication < 0 || !Number.isSafeInteger(base + complication) ) {
+    return fail("INVALID_TOTAL");
+  }
+  return ok(base + complication);
+}
+
 /**
  * Whether `value` can be a total or a difficulty: a whole number of 0 or more (a botch totals
  * 0, rule 9). A technical guard, not a rule (TC-E04).

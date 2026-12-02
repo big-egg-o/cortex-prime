@@ -9,6 +9,8 @@
  */
 
 import { TRAIT_SET_FEATURES, removeTraitSet, validateGameConfig } from "../rules/game-config.mjs";
+import { MOD_IDS, modEnabled } from "../rules/mods.mjs";
+import { pcLayoutId } from "../rules/actor-layout.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 
 /** @returns {boolean} whether value is a plain object, not an array, class instance or null */
@@ -212,6 +214,12 @@ export function applyConfigForm(draft, form) {
   const copy = copyPlain(draft);
   if ( !isPlainObject(form) ) return copy;
   if ( typeof form.pcKindId === "string" ) copy.pcKindId = form.pcKindId || null;
+  for ( const id of MOD_IDS ) {
+    const enabled = form.mods?.[id]?.enabled;
+    if ( typeof enabled !== "boolean" ) continue;
+    copy.mods ??= {};
+    copy.mods[id] = { ...copy.mods[id], enabled };
+  }
   const setForms = listFromForm(form.traitSets);
   copy.traitSets.forEach((set, i) => {
     const values = setForms[i];
@@ -274,6 +282,15 @@ export function draftWarnings(draft) {
   return validateGameConfig(draft).warnings.map(warning => warning.code);
 }
 
+/** @returns {string|null} setup guidance for the optional statement-based PC layout */
+export function statementAlternateHint(draft) {
+  if ( !modEnabled(draft, "statementsAsDistinctionAlternates") ) return null;
+  const kind = draft.actorKinds?.find(kind => kind?.id === pcLayoutId(draft));
+  const hasStatements = draft.traitSets?.some(set => set?.role !== "distinctions" && set?.features?.statements
+    && kind?.traitSetIds?.includes(set.id));
+  return hasStatements ? "CORTEX.Config.Alternates.Active" : "CORTEX.Config.Alternates.Setup";
+}
+
 /**
  * The current draft's errors by path (errorsByPath). The app shows them once a save has failed
  * and builds them again on every render, so an error stays on the entry that has it when entries
@@ -296,5 +313,5 @@ export function draftErrors(draft) {
  */
 export function draftRenderKey(draft, { showErrors }) {
   const lists = Array.isArray(draft?.traitSets) ? draft.traitSets.map(set => set?.list) : [];
-  return JSON.stringify([draftWarnings(draft), showErrors ? draftErrors(draft) : {}, lists]);
+  return JSON.stringify([draftWarnings(draft), showErrors ? draftErrors(draft) : {}, lists, statementAlternateHint(draft)]);
 }

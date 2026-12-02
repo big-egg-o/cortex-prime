@@ -2,10 +2,10 @@
 
 A game system implementing the Cortex Prime rules for Foundry Virtual Tabletop **V14**.
 
-Status: early and incomplete, but playable for the basics. A GM can configure trait sets and
-actor kinds, characters have a sheet driven by that configuration, and dice pools, tests and
-contests are rolled and resolved on chat cards. Automated plot point bookkeeping, assets, complications,
-stress and optional mods are not implemented yet, and data may still change between releases.
+The development version supports configurable trait sets, PC and GMC sheets, and chat cards for
+dice pools, tests and contests. Players can settle plot point gains and spends on roll cards.
+The GM can manage the bank, review balances, and track assets and complications during play.
+The system is still in development, and world data may change between releases.
 
 ## Installing
 
@@ -25,8 +25,8 @@ These sheets are on `main` and not yet in a release.
 Back up the world in Foundry Setup before opening it with this version. In a test world, use
 **Create Actor → Player character** or **GMC**. **Game Configuration → Layout for all player
 characters** selects the shared PC layout. In **Edit sheet**, a GM can add blocks to a GMC.
-Hiding a block keeps its contents, and adding it again restores them. PC plot point balances
-are recorded manually in Edit sheet. Selecting dice previews the pool's cost or gain.
+Hiding a block keeps its contents, and adding it again restores them. The PC sheet shows the
+current plot point balance. Selecting dice previews the pool's cost or gain.
 **Review pool** opens the Pool Builder for the current user.
 
 Existing characters, compendium entries, locations and unlinked tokens retain their classic sheet
@@ -39,6 +39,19 @@ PC layout. Edit mode lists stored traits outside that layout.
 To return to an original character, open the classic Actor. To roll back the whole installation,
 stop Foundry, restore the previous system version, and restore the matching pre-upgrade world
 backup in Setup. A world restore returns play and world settings to the time of that backup.
+
+## Optional mods
+
+Open **Game Settings → Cortex Prime → Configure trait sets and actor kinds** to choose mods for the world. Each
+switch starts off. **Export** saves the configuration, including its switches. **Import** opens
+it as a draft for the GM to review and **Save**.
+
+| Mod | Where it applies |
+| --- | --- |
+| Rating Distinctions | PC edit sheets show guidance for assigning different die ratings to distinctions. |
+| Starting Plot Points | **Start session** adds one plot point per assigned player to their PC’s carried balance. Two players sharing one PC add two to that wallet. |
+| Static Difficulty | When starting a test, select a difficulty level and enter the result of any applicable complication roll. The chat card records the target. |
+| Statements as Distinction Alternates | PC sheets use other trait sets in place of distinctions. Enable **Trait statements** on the sets the table uses. Switching back restores the PC’s stored distinctions. |
 
 ## Development
 

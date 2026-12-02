@@ -21,6 +21,18 @@ function deepFreeze(value) {
 }
 
 describe("draft editing", () => {
+  it("RD-05: switches Rating Distinctions both ways in a legacy draft without changing its sets", () => {
+    const legacy = defaultGameConfig();
+    delete legacy.mods;
+    const enabled = applyConfigForm(deepFreeze(legacy), { mods: { ratingDistinctions: { enabled: true } } });
+    expect(enabled.mods.ratingDistinctions.enabled).toBe(true);
+    expect(applyConfigForm(enabled, {}).mods).toEqual(enabled.mods);
+    const disabled = applyConfigForm(deepFreeze(enabled), { mods: { ratingDistinctions: { enabled: false } } });
+    expect(disabled.mods.ratingDistinctions.enabled).toBe(false);
+    expect(disabled.traitSets).toEqual(legacy.traitSets);
+    expect(legacy.mods).toBeUndefined();
+  });
+
   it("adds a new open set that, named, keeps the configuration valid", () => {
     const draft = addTraitSet(deepFreeze(defaultGameConfig()), NEW_SET, "Powers");
     expect(draft.traitSets.at(-1)).toEqual(newTraitSet(NEW_SET, "Powers"));
