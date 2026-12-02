@@ -232,6 +232,10 @@
             {{else}}
             <span class="cp-sub-name">{{ this.label }}</span>
             <span class="cp-rating-note">{{ this.ratingText }}</span>
+            {{#if this.poolable}}
+            <button type="button" class="ui-control icon cp-add-specialty" data-action="addToPool"
+              data-tooltip="{{ this.poolLabel }}" aria-label="{{ this.poolLabel }}"><i class="fa-solid fa-dice" inert></i></button>
+            {{/if}}
             {{/if}}
           </div>
           {{/each}}

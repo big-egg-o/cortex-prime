@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TEMP_TRAIT_CARD_WARNINGS } from "../../module/rules/trait-store.mjs";
+import { SPECIALTY_POOL_WARNINGS } from "../../module/rules/specialties.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const lang = JSON.parse(readFileSync(resolve(ROOT, "lang/en.json"), "utf8"));
@@ -39,8 +40,9 @@ describe("poolRoll card strings for a nonstandard selection (ADR-029, RQ-030)", 
   });
 
   it("ADR-029 has a reason for every warning code a pool can carry, and no others", () => {
-    // SIGNATURE_ASSET_LOST comes from pool-traits.mjs's report (step 4.9, A&C rule 12).
-    const codes = [...poolWarningCodes(), ...TEMP_TRAIT_CARD_WARNINGS, "SIGNATURE_ASSET_LOST"].sort();
+    // SIGNATURE_ASSET_LOST comes from pool-traits.mjs's report (step 4.9, A&C rule 12), and so do
+    // the Specialties warnings (RQ-055).
+    const codes = [...poolWarningCodes(), ...TEMP_TRAIT_CARD_WARNINGS, "SIGNATURE_ASSET_LOST", ...SPECIALTY_POOL_WARNINGS].sort();
     expect(Object.keys(nonstandard.Reasons ?? {}).sort()).toEqual(codes);
     for ( const code of codes ) expect(nonstandard.Reasons[code], code).toBeTypeOf("string");
   });

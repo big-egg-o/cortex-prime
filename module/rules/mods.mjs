@@ -12,7 +12,8 @@
  * mod, so the configuration app never offers a switch that does nothing (MS-D3).
  * @type {readonly string[]}
  */
-export const MOD_IDS = Object.freeze(["ratingDistinctions", "startingPlotPoints", "staticDifficulty", "statementsAsDistinctionAlternates", "roles"]);
+export const MOD_IDS = Object.freeze(["ratingDistinctions", "startingPlotPoints", "staticDifficulty", "statementsAsDistinctionAlternates", "roles", "specialties",
+  "skillSpecialtySplit"]);
 
 /** @returns {boolean} whether value is an object that isn't an array */
 function isPlainObject(value) {

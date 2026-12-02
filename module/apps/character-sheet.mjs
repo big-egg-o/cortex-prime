@@ -59,6 +59,7 @@ import { getGameConfig } from "../config/settings.mjs";
 import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLOCKS } from "../rules/actor-layout.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { roleGuidance } from "../rules/roles.mjs";
+import { specialtyMode } from "../rules/specialties.mjs";
 import { checkCharacterUpdate } from "../rules/traits.mjs";
 import {
   DESCRIPTION_INPUTS, FREE_NAME_INPUTS, FREE_RATING_INPUTS, NAME_INPUTS, NEW_RATING_INPUTS, RATING_INPUTS, SET_SFX_INPUTS,
@@ -249,6 +250,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     const mayChallenge = this.actor.isOwner && this.isEditable;
     const editMode = this.editMode;
     const play = native && !editMode;
+    const specialtiesOn = specialtyMode(config) !== null;
     const row = trait => ({
       ...trait,
       editable: trait.editable && !play,
@@ -291,6 +293,9 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
         const name = sub.name || i18n.localize("CORTEX.Sheet.Unnamed");
         return {
           ...sub, label: name, ratingText: sub.dice.map(size => `d${size}`).join(" "),
+          // Specialties (MOD): a rated specialty of a rollable skill can go into a pool on its own.
+          poolable: specialtiesOn && !editMode && trait.rollable && (sub.id !== null) && (sub.dice.length > 0),
+          poolLabel: i18n.format("CORTEX.Sheet.Pool.Specialty", { sub: name, trait: trait.name }),
           nameLabel: i18n.format("CORTEX.Sheet.Details.SubName", { trait: trait.name }),
           removeLabel: i18n.format("CORTEX.Sheet.Details.RemoveSub", { sub: name }),
           slots: CharacterSheet.#labelledSlots(sub.slots, name)
@@ -532,7 +537,9 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     const setId = CharacterSheet.#setIdOf(target);
     const traitId = target.closest("[data-pool-trait-id]")?.dataset.poolTraitId;
     if ( (setId === undefined) || !traitId ) return;
-    await addTraitToPool(this.actor, setId, traitId, target.dataset.option ?? null, { beside: this, open: this.actor.type === "character" });
+    const subId = target.closest("[data-sub-id]")?.dataset.subId ?? null;
+    await addTraitToPool(this.actor, setId, traitId, subId ? null : (target.dataset.option ?? null),
+      { beside: this, open: this.actor.type === "character", subId });
   }
 
   /**

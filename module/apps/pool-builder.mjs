@@ -17,7 +17,7 @@
 import {
   DIE_SIZES, DIFFICULTY_LEVELS, addTraitDice, appendToPool, challengedPoolTraits, difficultyLevelOfPool, doubleDie,
   expectedRoll, groupPoolTraitsByActor, mayActFor, poolDieGroupKey, poolTraitReport, poolTraits, rollablePool,
-  setDifficultyDice, stepDownsAfterChallenge, stepPoolDie, traitPoolDice, withoutPoolTraits
+  setDifficultyDice, specialtyPoolDice, stepDownsAfterChallenge, stepPoolDie, traitPoolDice, withoutPoolTraits
 } from "../rules/index.mjs";
 import { getGameConfig } from "../config/settings.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
@@ -828,10 +828,12 @@ export async function openPoolBuilderFor(target) {
  * @param {string|null} setId - null for a free trait (TS-22)
  * @param {string} traitId - a fixed set's definition id or an open set's entry id
  * @param {"hinder"|"challenge"|"hinderChallenge"|null} [option]
- * @param {{beside?: foundry.applications.api.ApplicationV2, open?: boolean}} [options]
+ * @param {{beside?: foundry.applications.api.ApplicationV2, open?: boolean, subId?: string|null}} [options]
+ *   subId: add the skill's specialty with this sub-trait id instead (Specialties MOD,
+ *   specialtyPoolDice); the option must then be null
  * @returns {Promise<boolean>} whether the trait is in the pool afterwards
  */
-export async function addTraitToPool(actor, setId, traitId, option = null, { beside, open = true } = {}) {
+export async function addTraitToPool(actor, setId, traitId, option = null, { beside, open = true, subId = null } = {}) {
   if ( !actor.testUserPermission(game.user, "OBSERVER") ) return false;
   if ( ["challenge", "hinderChallenge"].includes(option) && (!actor.isOwner || actor.compendium?.locked) ) {
     return refusePoolTrait("CHALLENGE_NEEDS_OWNER");
@@ -847,7 +849,9 @@ export async function addTraitToPool(actor, setId, traitId, option = null, { bes
   const added = await poolWrites.add(async () => {
     // A signature asset's scene boost from opportunities (A&C rules 14 and 20; step 4.9).
     const sceneBoost = getTraitStore().sceneBoosts.find(b => (b.actorId === actor.uuid) && (b.traitId === traitId)) ?? null;
-    const dice = traitPoolDice(actor.system.toObject(), config, setId, traitId, { actorId: actor.id, option, sceneBoost });
+    const dice = (typeof subId === "string")
+      ? specialtyPoolDice(actor.system.toObject(), config, setId, traitId, subId, { actorId: actor.id })
+      : traitPoolDice(actor.system.toObject(), config, setId, traitId, { actorId: actor.id, option, sceneBoost });
     if ( !dice.ok ) return dice;
     const result = addTraitDice(userPool(), dice.value, { actorRef: actor.uuid });
     if ( result.ok && result.value.changed ) await game.user.setFlag(FLAG_SCOPE, FLAG_KEY, result.value.pool);

@@ -37,13 +37,14 @@ export { MOD_IDS, checkMods, modEnabled } from "./mods.mjs";
 export { CONFIG_EXPORT_FORMAT, buildConfigExport, parseConfigExport } from "./config-export.mjs";
 export { ratingGuidance } from "./sheet-hints.mjs";
 export { ROLE_COUNT_MAX, ROLE_COUNT_MIN, roleGuidance, usualRoleArray } from "./roles.mjs";
+export { specialtyMode } from "./specialties.mjs";
 export {
   SHUT_DOWN_REASONS, STATEMENT_SHUT_DOWN_REASON, challengeStatement, editStatement, resolveChallengedStatement
 } from "./statements.mjs";
 export { effectiveRating, poolTraitCost, traitPoolEntries } from "./trait-pool.mjs";
 export {
   POOL_TRAIT_OPTIONS, addTraitDice, challengedPoolTraits, entriesAfterChallenge, groupPoolTraitsByActor,
-  poolDieGroupKey, poolTraitReport, poolTraits, rollablePool, stepDownsAfterChallenge, traitPoolDice,
+  poolDieGroupKey, poolTraitReport, poolTraits, rollablePool, stepDownsAfterChallenge, specialtyPoolDice, traitPoolDice,
   withoutPoolTraits
 } from "./pool-traits.mjs";
 export {
