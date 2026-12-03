@@ -40,8 +40,8 @@ if ( !existsSync(main) ) {
 }
 
 // Foundry 14.369 declares engines.node ">=24.13.1 <25.0.0"
-const [major, minor] = process.versions.node.split(".").map(Number);
-if ( (major !== 24) || (minor < 13) ) {
+const [major, minor, patch] = process.versions.node.split(".").map(Number);
+if ( (major !== 24) || (minor < 13) || ((minor === 13) && (patch < 1)) ) {
   console.error(`Foundry V14 requires Node.js 24.x (>=24.13.1); found v${process.versions.node}.`);
   process.exit(1);
 }
