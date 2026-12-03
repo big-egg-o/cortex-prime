@@ -29,12 +29,13 @@ const SYSTEM_BROWSERS = [
  */
 export function browserLaunchOptions() {
   const channel = process.env.CP_TESTS_BROWSER_CHANNEL;
-  if ( channel ) return { channel };
+  const args = process.platform === "linux" ? LINUX_GPU_ARGS : [];
+  if ( channel ) return { channel, args };
   const executablePath = process.env.CP_TESTS_BROWSER_PATH;
-  if ( executablePath ) return { executablePath, args: LINUX_GPU_ARGS };
+  if ( executablePath ) return { executablePath, args };
   if ( process.platform === "win32" ) return { channel: "msedge" };
   const found = SYSTEM_BROWSERS.find(path => existsSync(path));
-  return { ...(found ? { executablePath: found } : { channel: "chrome" }), args: LINUX_GPU_ARGS };
+  return { ...(found ? { executablePath: found } : { channel: "chrome" }), args };
 }
 
 /**
@@ -57,7 +58,7 @@ export function fail(message) {
  * @returns {Promise<import("playwright-core").Page>}
  */
 export async function joinWorld(browser, { userName, password = "", onConsole }) {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(TIMEOUT_MS);
   if ( onConsole ) page.on("console", msg => onConsole(msg.text()));

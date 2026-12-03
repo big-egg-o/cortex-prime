@@ -73,6 +73,7 @@ async function main() {
     });
     const result = await Promise.race([runPromise, timeoutPromise]).finally(() => clearTimeout(timer));
 
+    if ( result.stats.tests === 0 ) fail(`No Quench tests ran for "${pattern}". Check the batch name or pattern.`);
     const failed = printSummary(result);
     if ( failed ) process.exitCode = 1;
   } finally {
@@ -89,12 +90,14 @@ function printSummary(result) {
   const { stats, tests } = result;
   let anyFailed = false;
 
+  const pending = new Set((result.pending ?? []).map(test => test.fullTitle));
   for ( const test of tests ) {
     const failed = Boolean(test.err?.message);
     if ( failed ) anyFailed = true;
     const batchMatch = /(\S+)_root\b/.exec(test.fullTitle);
     const batch = batchMatch ? batchMatch[1] : "(unknown batch)";
-    console.log(`${failed ? "FAIL" : "pass"}  ${batch}  ${test.title}`);
+    const status = failed ? "FAIL" : pending.has(test.fullTitle) ? "skip" : "pass";
+    console.log(`${status}  ${batch}  ${test.title}`);
     if ( failed ) console.log(`      ${test.err.message}`);
   }
 
