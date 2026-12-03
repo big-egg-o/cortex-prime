@@ -31,11 +31,17 @@ export function browserLaunchOptions() {
   const channel = process.env.CP_TESTS_BROWSER_CHANNEL;
   if ( channel ) return { channel };
   const executablePath = process.env.CP_TESTS_BROWSER_PATH;
-  if ( executablePath ) return { executablePath };
+  if ( executablePath ) return { executablePath, args: LINUX_GPU_ARGS };
   if ( process.platform === "win32" ) return { channel: "msedge" };
   const found = SYSTEM_BROWSERS.find(path => existsSync(path));
-  return found ? { executablePath: found } : { channel: "chrome" };
+  return { ...(found ? { executablePath: found } : { channel: "chrome" }), args: LINUX_GPU_ARGS };
 }
+
+/**
+ * Headless Chromium on Linux falls back to software rendering, which makes Foundry's canvas so
+ * slow that sheet tests exceed Mocha's 2 s timeout. These flags let it use the real GPU.
+ */
+const LINUX_GPU_ARGS = ["--enable-gpu", "--use-angle=gl"];
 
 /** @param {string} message @returns {never} */
 export function fail(message) {
