@@ -278,6 +278,48 @@ export function registerCharacterSheetBatch(quench) {
           assert.deepEqual(storedSystem(actor).traits, stored);
         });
 
+        it("takes stress from an effect die, stresses the PC out with trauma, and brings it back (ST-01 to ST-04)", async () => {
+          let config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", newId);
+          config = addHarmTrack(config, "trauma", "Fatigue", newId);
+          const [stress, trauma] = config.traitSets.slice(-2);
+          await storeConfig(config);
+          const { system } = pcSystem();
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Take stress", type: "pc", system, flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const sheet = await openSheet(actor);
+          const dialog = foundry.applications.api.DialogV2;
+          const original = dialog.input;
+          const take = async incoming => {
+            dialog.input = async () => ({ incoming: String(incoming) });
+            const rendered = nextRender(sheet);
+            sheet.element.querySelector(`[data-set-id="${stress.id}"] [data-action="takeStress"]`).click();
+            await rendered;
+          };
+          try {
+            await take(8);
+            assert.deepEqual(storedSystem(actor).traits[stress.id].entries.map(e => e.dice), [[8]]);
+            await take(8);
+            await take(6);
+            assert.deepEqual(storedSystem(actor).traits[stress.id].entries[0].dice, [12]);
+            assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
+            await take(4);
+          } finally {
+            dialog.input = original;
+          }
+          const stored = storedSystem(actor).traits;
+          assert.deepEqual(stored[stress.id].entries[0].dice, [12]);
+          assert.isTrue(stored[stress.id].entries[0].takenOut);
+          assert.deepEqual(stored[trauma.id].entries.map(e => e.dice), [[6]]);
+          assert.exists(sheet.element.querySelector(".cp-harm-notice"));
+          const rendered = nextRender(sheet);
+          sheet.element.querySelector('[data-action="endStressedOut"]').click();
+          await rendered;
+          assert.notProperty(storedSystem(actor).traits[stress.id].entries[0], "takenOut");
+          assert.deepEqual(storedSystem(actor).traits[stress.id].entries[0].dice, [12]);
+          assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
+        });
+
         it("saves and applies a distinction's highlights once from the PC edit sheet", async () => {
           const config = defaultGameConfig();
           config.mods.highlightTraits.enabled = true;
