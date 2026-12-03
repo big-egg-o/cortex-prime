@@ -47,6 +47,7 @@
   <section class="cp-sheet-body scrollable">
     {{#if notice}}<p class="notification info">{{ notice }}</p>{{/if}}
 
+    {{#if canRest}}<button type="button" data-action="restPc">{{localize "CORTEX.Sheet.Rest"}}</button>{{/if}}
     {{#if blockChoices.length}}
     <div class="cp-block-tools">
       <select class="cp-block-choice" aria-label="{{ localize "CORTEX.Sheet.Design.Block" }}">

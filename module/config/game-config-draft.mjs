@@ -76,6 +76,24 @@ export function addTraitSet(draft, id, name) {
   return copy;
 }
 
+/** Add a one-type Stress or Trauma track to the current PC layout in the draft. */
+export function addHarmTrack(draft, feature, name, makeId) {
+  const layout = draft.actorKinds.find(kind => kind.id === pcLayoutId(draft));
+  if ( !layout || !["stress", "trauma"].includes(feature) ) return draft;
+  const setId = makeId();
+  const copy = addTraitSet(draft, setId, name);
+  const set = copy.traitSets.at(-1);
+  set.list = "fixed";
+  set.traits = [{ id: makeId(), name }];
+  set.features.shutDown = false;
+  set.features[feature] = true;
+  copy.actorKinds.find(kind => kind.id === layout.id).traitSetIds.push(setId);
+  copy.mods ??= {};
+  copy.mods.stress = { enabled: true };
+  copy.mods[feature] = { enabled: true };
+  return copy;
+}
+
 /**
  * The draft without a set, also taken out of every actor kind (removeTraitSet).
  * @param {import("../rules/types.mjs").GameConfig} draft
@@ -313,5 +331,5 @@ export function draftErrors(draft) {
  */
 export function draftRenderKey(draft, { showErrors }) {
   const lists = Array.isArray(draft?.traitSets) ? draft.traitSets.map(set => set?.list) : [];
-  return JSON.stringify([draftWarnings(draft), showErrors ? draftErrors(draft) : {}, lists, statementAlternateHint(draft)]);
+  return JSON.stringify([draftWarnings(draft), showErrors ? draftErrors(draft) : {}, lists, pcLayoutId(draft), statementAlternateHint(draft)]);
 }

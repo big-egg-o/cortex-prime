@@ -60,6 +60,7 @@ import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLO
 import { modEnabled } from "../rules/mods.mjs";
 import { changeHighlights, highlightGroups } from "../rules/highlights.mjs";
 import { roleGuidance } from "../rules/roles.mjs";
+import { restStressChanges } from "../rules/stress.mjs";
 import { specialtyMode } from "../rules/specialties.mjs";
 import { checkCharacterUpdate } from "../rules/traits.mjs";
 import {
@@ -97,6 +98,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       rollSheetPool(_event, target) { return rollSheetPool(target.dataset.targetKey); },
       reviewPool() { return openPoolBuilder({ beside: this }); },
       removePoolDie(_event, target) { return removePoolDie(target.dataset.dieId); },
+      restPc: CharacterSheet.#onRestPc,
       saveHighlights: CharacterSheet.#onHighlights,
       applyHighlights: CharacterSheet.#onHighlights,
       addBlock: CharacterSheet.#onAddBlock,
@@ -387,6 +389,8 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     return Object.assign(context, {
       actor: this.actor,
       native, play, gmc, canBuild, blockChoices,
+      canRest: play && this.actor.type === "pc" && game.user.isGM && view.sets.some(set =>
+        config.traitSets.find(def => def.id === set.id)?.features?.stress && set.traits.some(trait => trait.dice.length)),
       pc: this.actor.type === "pc", plotPoints: system.plotPoints,
       ppGainLabel: i18n.localize(game.user.isGM ? "CORTEX.PlotPoints.Award" : "CORTEX.PlotPoints.RecordGain"),
       ppSpendLabel: i18n.localize(game.user.isGM ? "CORTEX.PlotPoints.Adjust" : "CORTEX.PlotPoints.RecordSpend"),
@@ -578,6 +582,24 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
    */
   static #setEntryOf(target) {
     return { setId: CharacterSheet.#setIdOf(target), entryId: target.closest("[data-entry-id]")?.dataset.entryId };
+  }
+
+  /** A restful scene steps down this PC's stress types together (Handbook p. 40). */
+  static async #onRestPc(_event, target) {
+    if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
+    target.disabled = true;
+    try {
+      const confirmed = await foundry.applications.api.DialogV2.confirm({
+        window: { title: "CORTEX.Sheet.Rest" },
+        content: game.i18n.format("CORTEX.Sheet.RestConfirm", { name: foundry.utils.escapeHTML(this.actor.name) })
+      });
+      if ( !confirmed ) return;
+      const change = restStressChanges(getGameConfig(), this.actor.system.toObject());
+      if ( !change.ok ) return this.#refuse(change.code);
+      if ( Object.keys(change.value).length ) await this.#writeSystem({ traits: change.value });
+    } finally {
+      target.disabled = false;
+    }
   }
 
   /** Save a pair from the row, or apply its stored pair to the PC in one actor update. */

@@ -56,6 +56,7 @@ it as a draft for the GM to review and **Save**.
 | Roles | Mark the set that holds your roles with the **Roles** feature. PC edit sheets show the usual starting array for that many roles and note ratings that differ from it. |
 | Specialties | Turn on **Sub-traits** for the skills set and add specialties under a skill. On the play sheet each rated specialty gets its own pool button; its dice join the skill's, at no plot point cost. The roll card notes a second specialty, or a specialty without its skill. |
 | Skill and Specialty Split | As Specialties, but a specialty's dice replace its skill's dice in the pool. Wins over Specialties when both are on. |
+| Stress and Trauma tracks | In Game Configuration, use **Add Stress set to PC layout** or **Add Trauma set to PC layout**. Rename the types or add more in the draft, then save. In the PC edit sheet, record one die per affected type. During a restful scene, the GM can use **Rest this PC** to step down every stress type on that PC. Trauma retains its rating. |
 
 ## Development
 

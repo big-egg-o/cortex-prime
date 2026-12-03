@@ -195,6 +195,7 @@ export function traitPoolDice(system, config, setId, traitId, options = {}) {
 
   const set = traitSetById(config, setId);
   if ( !isPlainObject(set) ) return fail("UNKNOWN_TRAIT_SET");
+  if ( set.features?.stress || set.features?.trauma ) return fail("TRAIT_OPTION_UNAVAILABLE");
   const fixed = set.list === "fixed";
   const def = fixed ? traitDefById(set, traitId) : null;
   const entry = entryFor(system.traits?.[setId], traitId, fixed);
@@ -260,7 +261,7 @@ export function specialtyPoolDice(system, config, setId, traitId, subId, options
   if ( mode === null ) return fail("SPECIALTY_UNAVAILABLE");
   const set = traitSetById(config, setId);
   if ( !isPlainObject(set) ) return fail("UNKNOWN_TRAIT_SET");
-  if ( (set.features?.subTraits !== true) || !set.hasDice ) return fail("SPECIALTY_UNAVAILABLE");
+  if ( set.features?.stress || set.features?.trauma || (set.features?.subTraits !== true) || !set.hasDice ) return fail("SPECIALTY_UNAVAILABLE");
   const entry = entryFor(system.traits?.[setId], traitId, set.list === "fixed");
   const sub = (Array.isArray(entry?.sub) ? entry.sub : []).find(s => isPlainObject(s) && (s.id === subId));
   if ( !sub ) return fail("UNKNOWN_TRAIT");

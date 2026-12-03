@@ -40,7 +40,7 @@ export const EXTRA_TRAIT_RULES = Object.freeze(["pp", "none"]);
  */
 export const TRAIT_SET_FEATURES = Object.freeze([
   "description", "sfx", "statements", "tags", "subTraits", "hinder", "setSfx", "shutDown", "multiDiceChallenges",
-  "signatureAssets", "sessionRelationships", "roles"
+  "signatureAssets", "sessionRelationships", "roles", "stress", "trauma"
 ]);
 
 /** The features that mark a set for the in-play actions; a set carries at most one of them. */
@@ -51,7 +51,7 @@ export const TRAIT_SET_MARKS = Object.freeze(["signatureAssets", "sessionRelatio
  * leave them out, which reads as off; the stored setting's schema fills them in as off when it
  * is cleaned, so no migration step is needed (as for the character model, ADR-045).
  */
-const LATER_TRAIT_SET_FEATURES = Object.freeze(["multiDiceChallenges", "signatureAssets", "sessionRelationships", "roles"]);
+const LATER_TRAIT_SET_FEATURES = Object.freeze(["multiDiceChallenges", "signatureAssets", "sessionRelationships", "roles", "stress", "trauma"]);
 
 /** The fewest sets in the prime role the Handbook advises (rule 7; Handbook p. 26, p. 47; ADR-041). */
 const MIN_PRIME_SETS = 2;
@@ -154,6 +154,12 @@ function checkTraitSet(set, path, report, claimId) {
       const value = set.features[feature];
       if ( (value === undefined) && LATER_TRAIT_SET_FEATURES.includes(feature) ) continue;
       if ( typeof value !== "boolean" ) report("INVALID_TRAIT_SET", `${path}.features.${feature}`);
+    }
+    if ( set.features.stress || set.features.trauma ) {
+      if ( !set.hasDice || set.multiDice || set.fallbackDie !== null || set.startingRating !== null
+        || (set.features.stress && set.features.trauma) || TRAIT_SET_MARKS.some(key => set.features[key]) ) {
+        report("INVALID_HARM_TRACK", `${path}.features`);
+      }
     }
     // A marked set takes entries the player names, with dice (ADR-058): an open list with dice,
     // and one mark, so an action never has to choose what an entry is.

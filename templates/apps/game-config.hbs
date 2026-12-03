@@ -12,6 +12,12 @@
     {{#each mods}}
     <label class="checkbox"><input type="checkbox" name="mods.{{id}}.enabled" {{checked enabled}}>{{ localize label }}</label>
     {{/each}}
+    {{#if hasPcLayout}}
+    <div class="form-group">
+      <button type="button" data-action="addHarmTrack" data-feature="stress">{{localize "CORTEX.Config.Track.AddStress"}}</button>
+      <button type="button" data-action="addHarmTrack" data-feature="trauma">{{localize "CORTEX.Config.Track.AddTrauma"}}</button>
+    </div>
+    {{/if}}
     {{#if statementAlternateHint}}<p class="hint">{{ localize statementAlternateHint }}</p>{{/if}}
   </fieldset>
 

@@ -12,7 +12,7 @@ export function highlightGroups(config, system, sourceId) {
   if ( !visible.includes(sourceId) || !config.traitSets.some(s => s.id === sourceId && s.role === "distinctions") ) return [];
   const groups = [];
   for ( const set of config.traitSets ) {
-    if ( set.id === sourceId || !set.hasDice || !visible.includes(set.id) ) continue;
+    if ( set.features?.stress || set.features?.trauma || set.id === sourceId || !set.hasDice || !visible.includes(set.id) ) continue;
     const entries = system.traits[set.id]?.entries ?? [];
     const fixed = set.list === "fixed";
     const choices = [];

@@ -21,9 +21,14 @@ export function actorLayout(type, system, config) {
   }
   const id = type === "pc" ? pcLayoutId(config) : system.kindId;
   const kind = config.actorKinds.find(kind => kind.id === id) ?? null;
-  if ( !kind || type !== "pc" || !modEnabled(config, "statementsAsDistinctionAlternates") ) return kind;
-  const distinctions = new Set(config.traitSets.filter(set => set.role === "distinctions").map(set => set.id));
-  return { ...kind, traitSetIds: kind.traitSetIds.filter(setId => !distinctions.has(setId)) };
+  if ( !kind || type !== "pc" ) return kind;
+  const alternates = modEnabled(config, "statementsAsDistinctionAlternates");
+  const stress = modEnabled(config, "stress");
+  const trauma = stress && modEnabled(config, "trauma");
+  const hidden = config.traitSets.filter(set => (alternates && set.role === "distinctions")
+    || (!stress && set.features?.stress) || (!trauma && set.features?.trauma));
+  const hiddenIds = new Set(hidden.map(set => set.id));
+  return { ...kind, traitSetIds: kind.traitSetIds.filter(id => !hiddenIds.has(id)) };
 }
 
 /** A GMC converted by copying keeps the source kind's visible sets, including empty fixed sets. */
