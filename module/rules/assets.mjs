@@ -13,6 +13,7 @@
  */
 
 import { stepDie } from "./dice.mjs";
+import { doomAdd } from "./doom-pool.mjs";
 import { fail, ok } from "./result.mjs";
 import { evaluate } from "./roll.mjs";
 import { validateRating } from "./traits.mjs";
@@ -357,12 +358,18 @@ function markUsed(rolled, used) {
  * DUPLICATE_TRAIT_ID; an existing target TRAIT_NOT_FOUND, NOT_A_COMPLICATION, DUPLICATE_TARGET; a
  * target of another kind INVALID_INPUT; (5) on a botch, more than one allocation or one that
  * doesn't use every die, BOTCH_ONE_COMPLICATION.
+ *
+ * Doom Pool (MOD, Handbook p. 32): with `doom` given (the doom pool's dice), a target of kind "doom"
+ * adds a die the size of the hitch die to the pool instead of a complication, and the roller gains
+ * one HITCH_DOOM. Only a roll with a single hitch, not a botch, can feed the pool: several hitches
+ * are RQ-065 and stepping a doom die with a hitch is RQ-066, both RULING_PENDING. Without `doom`,
+ * DOOM_POOL_OFF.
  * @param {{rolled: import("./types.mjs").RolledDie[], side: "player"|"gm", allocations: {hitchIds: string[],
- *   target: {kind: "new", id: string, name: string, holder: TraitHolder} | {kind: "existing", traitId: string}}[],
- *   complications: TemporaryTrait[]}} input
+ *   target: {kind: "new", id: string, name: string, holder: TraitHolder} | {kind: "existing", traitId: string}
+ *   | {kind: "doom"}}[], complications: TemporaryTrait[], doom?: number[]|null}} input
  * @returns {import("./types.mjs").EngineResult<{rolled: import("./types.mjs").RolledDie[],
  *   complications: TemporaryTrait[], changes: TraitChange[], takenOut: string[],
- *   ppLines: import("./types.mjs").PpLine[]}>}
+ *   ppLines: import("./types.mjs").PpLine[], doom?: number[]}>}
  */
 export function applyHitches(input) {
   if ( !isPlainObject(input) || !Array.isArray(input.rolled) || !Array.isArray(input.allocations)
@@ -375,6 +382,8 @@ export function applyHitches(input) {
   const used = new Set();
   const created = [];
   const affected = [];
+  const doomLines = [];
+  let doom = null;
 
   for ( const allocation of input.allocations ) {
     if ( !isPlainObject(allocation) || !isPlainObject(allocation.target) ) return fail("INVALID_INPUT");
@@ -406,10 +415,22 @@ export function applyHitches(input) {
         traitId: existing.id, created: false, from, to: steps.size, beyondD12: steps.beyondD12, lostSteps: 0
       } });
     }
+    else if ( target.kind === "doom" ) {
+      if ( !Array.isArray(input.doom) ) return fail("DOOM_POOL_OFF");
+      if ( doom || (n !== 1) || (input.rolled.filter(die => die.hitch).length !== 1) ) return fail("RULING_PENDING");
+      const die = byId.get(allocation.hitchIds[0]);
+      const added = doomAdd(input.doom, die.size);
+      if ( !added.ok ) return added;
+      doom = added.value;
+      doomLines.push({
+        reason: "HITCH_DOOM", direction: "gain", amount: 1, label: `d${die.size}`, sourceId: die.id, usableThisRoll: false
+      });
+    }
     else return fail("INVALID_INPUT");
   }
 
   const { botch } = evaluate(input.rolled);
+  if ( botch && doom ) return fail("RULING_PENDING");
   if ( botch && (input.allocations.length > 0) ) {
     const all = input.allocations.length === 1 && input.allocations[0].hitchIds.length === input.rolled.length;
     if ( !all ) return fail("BOTCH_ONE_COMPLICATION");
@@ -421,10 +442,11 @@ export function applyHitches(input) {
     complications: [...complications, ...created],
     changes: affected.map(a => a.change),
     takenOut: affected.filter(a => a.trait.beyondD12).map(a => a.trait.id),
-    ppLines: botch ? [] : affected.map(({ trait }) => ({
+    ppLines: botch ? [] : [...affected.map(({ trait }) => ({
       reason: "HITCH_COMPLICATION", direction: "gain", amount: 1, label: trait.name, sourceId: trait.id,
       usableThisRoll: false
-    }))
+    })), ...doomLines],
+    ...(doom ? { doom } : {})
   });
 }
 
