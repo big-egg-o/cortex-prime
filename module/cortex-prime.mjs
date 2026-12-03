@@ -60,6 +60,7 @@ Hooks.once("init", () => {
   Hooks.on("deleteUser", () => PlotPointsApp.refresh());
   registerSettings({ onGameConfigChange: () => {
     CharacterSheet.renderOpenSheets();
+    TraitTrackerApp.refresh();
     PlotPointsApp.refresh();
   } });
   registerContestQuery();

@@ -357,6 +357,11 @@
     },
     "Sheet": {
       "Rest": "Rest this PC",
+      "RestfulScene": "Restful scene",
+      "RestParticipants": "Choose the PCs resting in this scene. Every stress type on each selected PC steps down once. Trauma keeps its rating.",
+      "RestSelected": "Rest selected PCs",
+      "RestEmpty": "No PCs have stress to step down.",
+      "RestDone": "Applied rest to {count} PCs.",
       "RestConfirm": "Step down every stress type on {name} once for this restful scene? Trauma keeps its rating.",
       "Highlights": {
         "Pair": "Highlighted traits: {traits}",
