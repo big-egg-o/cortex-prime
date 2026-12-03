@@ -10,7 +10,7 @@
  */
 
 import {
-  addActorKind, addTraitDef, addTraitSet, applyConfigForm, deleteActorKind, deleteTraitDef, deleteTraitSet,
+  addActorKind, addHarmTrack, addTraitDef, addTraitSet, applyConfigForm, deleteActorKind, deleteTraitDef, deleteTraitSet,
   draftErrors, draftRenderKey, draftWarnings, moveTraitDef, moveTraitSet, statementAlternateHint
 } from "../config/game-config-draft.mjs";
 import { getGameConfig, setGameConfig } from "../config/settings.mjs";
@@ -41,6 +41,11 @@ export default class GameConfigApp extends HandlebarsApplicationMixin(Applicatio
     position: { width: 640, height: 720 },
     form: { handler: GameConfigApp.#onChangeForm, submitOnChange: true, closeOnSubmit: false },
     actions: {
+      addHarmTrack(_event, target) {
+        const feature = target.dataset.feature;
+        this.#draft = addHarmTrack(this.#draft, feature, game.i18n.localize(`CORTEX.Config.Track.${feature}`), foundry.utils.randomID);
+        this.render();
+      },
       addSet: GameConfigApp.#onAddSet,
       deleteSet: GameConfigApp.#onDeleteSet,
       moveSet: GameConfigApp.#onMoveSet,
@@ -85,6 +90,7 @@ export default class GameConfigApp extends HandlebarsApplicationMixin(Applicatio
       { type: "button", action: "save", icon: "fa-solid fa-floppy-disk", label: "CORTEX.Config.Save",
         disabled: !game.user.isGM }
     ];
+    context.hasPcLayout = draft.actorKinds.some(kind => kind.id === pcLayoutId(draft));
     context.mods = MOD_IDS.map(id => ({ id, enabled: modEnabled(draft, id), label: `CORTEX.Config.Mod.${id}` }));
     context.statementAlternateHint = statementAlternateHint(draft);
     context.roles = TRAIT_SET_ROLES.map(value => ({ value, label: `CORTEX.Config.Role.${value}` }));

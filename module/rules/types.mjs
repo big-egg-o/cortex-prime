@@ -344,7 +344,7 @@ export const SHUT_DOWN_REASONS = Object.freeze(["manual", STATEMENT_SHUT_DOWN_RE
  *   rules don't allow one, which is a warning, has no defined price and leaves the die in the
  *   pool (rule 6, TS-10, RQ-030)
  * @property {{description: boolean, sfx: boolean, statements: boolean, tags: boolean,
- *   subTraits: boolean, hinder: boolean, setSfx: boolean, shutDown: boolean}} features
+ *   subTraits: boolean, hinder: boolean, setSfx: boolean, shutDown: boolean, stress?: boolean, trauma?: boolean}} features
  */
 
 /**

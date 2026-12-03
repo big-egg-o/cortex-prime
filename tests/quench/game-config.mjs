@@ -106,6 +106,25 @@ export function registerGameConfigBatch(quench) {
       });
 
       describe("writing", () => {
+        it("adds a configurable Stress set to the PC layout only when the GM saves", async () => {
+          await setGameConfig(defaultGameConfig());
+          const app = new GameConfigApp();
+          try {
+            await app.render({ force: true });
+            app.element.querySelector('[data-action="addHarmTrack"][data-feature="stress"]').click();
+            await waitFor(() => app.element.querySelector('[name="mods.stress.enabled"]').checked);
+            assert.isFalse(getGameConfig().mods.stress.enabled);
+            await save(app);
+            const config = getGameConfig();
+            const set = config.traitSets.find(s => s.features.stress);
+            assert.equal(set.traits[0].name, "Stress");
+            assert.include(config.actorKinds[0].traitSetIds, set.id);
+            assert.isTrue(config.mods.stress.enabled);
+          } finally {
+            await app.close({ animate: false });
+          }
+        });
+
         it("stores a valid configuration and reads it back", async () => {
           const config = defaultGameConfig();
           config.traitSets[0].name = "Quench distinctions";

@@ -351,10 +351,13 @@
         "TRAIT_FEATURE_NOT_OFFERED": "This trait set doesn't have that feature in the game configuration.",
         "HIGHLIGHTS_UNAVAILABLE": "This distinction cannot apply highlights again.",
         "INVALID_HIGHLIGHTS": "Choose two different traits with a single die or a starting rating from the same other set.",
+        "INVALID_STRESS_RATING": "A stress type must have one die or an empty rating. Check the ratings before resting.",
         "UNKNOWN_SFX": "That SFX isn't on this character any more."
       }
     },
     "Sheet": {
+      "Rest": "Rest this PC",
+      "RestConfirm": "Step down every stress type on {name} once for this restful scene? Trauma keeps its rating.",
       "Highlights": {
         "Pair": "Highlighted traits: {traits}",
         "Applied": "Highlights applied",
@@ -487,6 +490,12 @@
     },
     "Config": {
       "Title": "Game configuration",
+      "Track": {
+        "stress": "Stress",
+        "trauma": "Trauma",
+        "AddStress": "Add Stress set to PC layout",
+        "AddTrauma": "Add Trauma set to PC layout"
+      },
       "Mods": "Optional mods",
       "Mod": {
         "ratingDistinctions": "Rating Distinctions (Handbook p. 50)",
@@ -495,6 +504,8 @@
         "statementsAsDistinctionAlternates": "Statements as Distinction Alternates (Handbook p. 66)",
         "roles": "Roles (Handbook p. 58)",
         "specialties": "Specialties: a specialty adds its dice to its skill's (Handbook p. 59)",
+        "stress": "Stress (Handbook pp. 39–40)",
+        "trauma": "Trauma (requires Stress, Handbook p. 41)",
         "highlightTraits": "Highlighting Other Traits (Handbook p. 50)",
         "skillSpecialtySplit": "Skill and Specialty Split: a specialty replaces its skill's dice (Handbook p. 59)"
       },
@@ -573,11 +584,14 @@
         "multiDiceChallenges": "Challenge ratings of several dice",
         "signatureAssets": "Signature assets",
         "sessionRelationships": "Relationships bought for a session",
+        "stress": "Stress track",
+        "trauma": "Trauma track",
         "roles": "Roles (with the Roles mod)"
       },
       "Errors": {
         "INVALID_GAME_CONFIG": "The configuration can't be read.",
         "SCHEMA_VERSION_TOO_NEW": "This configuration was saved by a newer version of the system.",
+        "INVALID_HARM_TRACK": "A Stress or Trauma set uses one die per type, with no fallback or starting die. Choose only one track feature and clear any asset or relationship mark.",
         "INVALID_TRAIT_SET": "This trait set has a missing or invalid value.",
         "INVALID_TRAIT_DEFINITION": "This trait needs a name and an id.",
         "INVALID_ACTOR_KIND": "This actor kind has a missing or invalid value.",

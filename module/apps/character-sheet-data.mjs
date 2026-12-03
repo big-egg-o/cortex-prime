@@ -312,7 +312,7 @@ function traitRow(set, def, entry, setShutDown) {
   const rating = effectiveRating(set, def, entry);
   const hints = ratingGuidance(set, dice);
   const poolTraitId = (set.list === "fixed") ? (def?.id ?? null) : (entry?.id ?? null);
-  const rollable = rating.ok && (typeof poolTraitId === "string");
+  const rollable = !set.features?.stress && !set.features?.trauma && rating.ok && (typeof poolTraitId === "string");
   return {
     entryId: entry?.id ?? null,
     name: def?.name ?? ((typeof entry?.name === "string") ? entry.name : ""),

@@ -10,6 +10,7 @@
  * @module tests/quench/character-sheet
  */
 
+import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import CharacterSheet from "../../module/apps/character-sheet.mjs";
 import { GAME_CONFIG_SETTING, getGameConfig } from "../../module/config/settings.mjs";
 import { defaultGameConfig, traitSetById } from "../../module/rules/index.mjs";
@@ -237,6 +238,44 @@ export function registerCharacterSheetBatch(quench) {
             assert.include(sheet.element.textContent, "I stand my ground.");
             assert.deepEqual(actor.system.toObject(), before);
           }
+        });
+
+        it("rests all stress types on a PC while keeping trauma and unrelated ratings", async () => {
+          let config = addHarmTrack(defaultGameConfig(), "stress", "Stress", newId);
+          config = addHarmTrack(config, "trauma", "Trauma", newId);
+          const [stress, trauma] = config.traitSets.slice(-2);
+          stress.traits.push({ id: newId(), name: "Fatigue" });
+          await storeConfig(config);
+          const { system } = pcSystem();
+          system.traits[stress.id] = { entries: stress.traits.map((def, i) => ({
+            id: newId(), defId: def.id, name: def.name, dice: [i === 0 ? 8 : 4]
+          })) };
+          system.traits[trauma.id] = { entries: [{ id: newId(), defId: trauma.traits[0].id, dice: [6] }] };
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Rest", type: "pc", system, flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const sheet = await openSheet(actor);
+          const dialog = foundry.applications.api.DialogV2;
+          const original = dialog.confirm;
+          try {
+            dialog.confirm = async () => true;
+            const rendered = nextRender(sheet);
+            sheet.element.querySelector('[data-action="restPc"]').click();
+            await rendered;
+          } finally {
+            dialog.confirm = original;
+          }
+          const stored = storedSystem(actor).traits;
+          assert.deepEqual(stored[stress.id].entries.map(e => e.dice), [[6], []]);
+          assert.deepEqual(stored[trauma.id].entries[0].dice, [6]);
+          assert.deepEqual(stored[ATTRIBUTES].entries[0].dice, [8]);
+          const rendered = nextRender(sheet);
+          config.mods.stress.enabled = false;
+          await storeConfig(config);
+          await rendered;
+          assert.notExists(sheet.element.querySelector('[data-action="restPc"]'));
+          assert.notInclude(setNames(sheet), "Trauma");
+          assert.deepEqual(storedSystem(actor).traits, stored);
         });
 
         it("saves and applies a distinction's highlights once from the PC edit sheet", async () => {
