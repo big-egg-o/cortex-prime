@@ -7,11 +7,35 @@
  * @module scripts/foundry-session
  */
 
+import { existsSync } from "node:fs";
+
 export const BASE_URL = "http://localhost:30000";
-export const BROWSER_CHANNEL = process.env.CP_TESTS_BROWSER_CHANNEL || "msedge";
 export const TIMEOUT_MS = 60_000;
 export const WORLD_ID = "cp-tests";
 const WORLD_TITLE = "CP Tests"; // the join page's <title>, before login exposes anything else
+
+/** Browsers tried, in order, when no channel or path is set (Linux and macOS). */
+const SYSTEM_BROWSERS = [
+  "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+];
+
+/**
+ * Playwright launch options for the browser the test scripts drive.
+ * CP_TESTS_BROWSER_CHANNEL (for example "chrome" or "msedge") or CP_TESTS_BROWSER_PATH (an
+ * executable) choose one explicitly. Otherwise Windows uses the installed Edge, and other
+ * systems the first installed Chromium or Chrome found.
+ * @returns {import("playwright-core").LaunchOptions}
+ */
+export function browserLaunchOptions() {
+  const channel = process.env.CP_TESTS_BROWSER_CHANNEL;
+  if ( channel ) return { channel };
+  const executablePath = process.env.CP_TESTS_BROWSER_PATH;
+  if ( executablePath ) return { executablePath };
+  if ( process.platform === "win32" ) return { channel: "msedge" };
+  const found = SYSTEM_BROWSERS.find(path => existsSync(path));
+  return found ? { executablePath: found } : { channel: "chrome" };
+}
 
 /** @param {string} message @returns {never} */
 export function fail(message) {

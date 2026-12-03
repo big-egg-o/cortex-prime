@@ -7,7 +7,8 @@
  * script never opens or submits anything on /setup and never launches or changes a world —
  * it only joins the already-running session as the Gamemaster, the same way a person would.
  *
- * Uses the installed Edge by default. Set CP_TESTS_BROWSER_CHANNEL=chrome to run in installed Chrome.
+ * Browser: the installed Edge on Windows, otherwise the installed Chromium or Chrome. Set
+ * CP_TESTS_BROWSER_CHANNEL (e.g. chrome) or CP_TESTS_BROWSER_PATH to choose another.
  *
  * Usage:   node scripts/run-quench.mjs [pattern]
  *   pattern   a quench.runBatches() glob, default "cortex-prime.**"
@@ -17,7 +18,7 @@
 
 import { chromium } from "playwright-core";
 
-import { BROWSER_CHANNEL, TIMEOUT_MS, WORLD_ID, fail, joinWorld } from "./foundry-session.mjs";
+import { browserLaunchOptions, TIMEOUT_MS, WORLD_ID, fail, joinWorld } from "./foundry-session.mjs";
 
 const DEFAULT_PATTERN = "cortex-prime.**";
 const RUN_TIMEOUT_MS = 10 * 60_000; // batches do real document create/update/delete round trips
@@ -26,7 +27,7 @@ async function main() {
   const pattern = process.argv[2] ?? DEFAULT_PATTERN;
   const password = process.env.CP_TESTS_GM_PASSWORD ?? "";
 
-  const browser = await chromium.launch({ channel: BROWSER_CHANNEL });
+  const browser = await chromium.launch(browserLaunchOptions());
   try {
     const page = await joinWorld(browser, {
       userName: "Gamemaster",
