@@ -181,6 +181,34 @@
           <p class="cp-description">{{ this.description }}</p></details>
         {{else}}<p class="cp-description">{{ this.description }}</p>{{/if}}
         {{/if}}
+        {{#with this.highlights}}
+        <div class="cp-highlights">
+          {{#if summary}}<p>{{localize "CORTEX.Sheet.Highlights.Pair" traits=summary}}</p>{{/if}}
+          {{#if applied}}<p>{{localize "CORTEX.Sheet.Highlights.Applied"}}</p>{{/if}}
+          {{#if canChoose}}
+          <details class="cp-highlight-picker">
+            <summary>{{localize "CORTEX.Sheet.Highlights.Choose"}}</summary>
+            {{#*inline "highlightChoice"}}
+            <select class="cp-highlight-choice" aria-label="{{localize label}}">
+              <option value="">{{localize label}}</option>
+              {{#each groups}}
+              <optgroup label="{{name}}">
+                {{#each choices}}<option data-set-id="{{../id}}" data-trait-id="{{id}}" value="{{id}}">{{name}}</option>{{/each}}
+              </optgroup>
+              {{/each}}
+            </select>
+            {{/inline}}
+            {{> highlightChoice label="CORTEX.Sheet.Highlights.First"}}
+            {{> highlightChoice label="CORTEX.Sheet.Highlights.Second"}}
+            <button type="button" data-action="saveHighlights">{{localize "CORTEX.Sheet.Highlights.Save"}}</button>
+          </details>
+          {{/if}}
+          {{#if canApply}}
+          <p class="hint">{{localize "CORTEX.Sheet.Highlights.Order"}}</p>
+          <button type="button" data-action="applyHighlights">{{localize "CORTEX.Sheet.Highlights.Apply"}}</button>
+          {{/if}}
+        </div>
+        {{/with}}
         {{#if this.statementInput}}
         <input type="text" class="cp-statement-input" name="{{ this.statementInput }}" value="{{ this.statement }}"
           placeholder="{{ localize "CORTEX.Sheet.Statement.Placeholder" }}" aria-label="{{ this.statementLabel }}">

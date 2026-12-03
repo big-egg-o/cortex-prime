@@ -13,7 +13,7 @@
  * @type {readonly string[]}
  */
 export const MOD_IDS = Object.freeze(["ratingDistinctions", "startingPlotPoints", "staticDifficulty", "statementsAsDistinctionAlternates", "roles", "specialties",
-  "skillSpecialtySplit"]);
+  "skillSpecialtySplit", "highlightTraits"]);
 
 /** @returns {boolean} whether value is an object that isn't an array */
 function isPlainObject(value) {

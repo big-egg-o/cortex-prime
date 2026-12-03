@@ -349,10 +349,24 @@
         "STATEMENT_NOT_CHALLENGED": "This trait's statement isn't challenged, so there is nothing to resolve.",
         "SHUT_DOWN_NOT_OFFERED": "This trait set has no shut-down flags in the game configuration.",
         "TRAIT_FEATURE_NOT_OFFERED": "This trait set doesn't have that feature in the game configuration.",
+        "HIGHLIGHTS_UNAVAILABLE": "This distinction cannot apply highlights again.",
+        "INVALID_HIGHLIGHTS": "Choose two different traits with a single die or a starting rating from the same other set.",
         "UNKNOWN_SFX": "That SFX isn't on this character any more."
       }
     },
     "Sheet": {
+      "Highlights": {
+        "Pair": "Highlighted traits: {traits}",
+        "Applied": "Highlights applied",
+        "Choose": "Choose highlighted traits",
+        "First": "First highlighted trait",
+        "Second": "Second highlighted trait",
+        "Save": "Save highlights",
+        "Apply": "Apply highlights",
+        "Order": "Apply these highlights before other creation step-ups.",
+        "Missing": "Unavailable trait",
+        "Capped": "Already at d12 and skipped: {traits}."
+      },
       "Design": {
         "CoreDistinctions": "A starting PC usually has three distinctions at d8.",
         "RatedDistinctions": "Choose a die from d4 to d12 for each distinction. Aim for a d8 average across the set. Your game may use more than three.",
@@ -481,6 +495,7 @@
         "statementsAsDistinctionAlternates": "Statements as Distinction Alternates (Handbook p. 66)",
         "roles": "Roles (Handbook p. 58)",
         "specialties": "Specialties: a specialty adds its dice to its skill's (Handbook p. 59)",
+        "highlightTraits": "Highlighting Other Traits (Handbook p. 50)",
         "skillSpecialtySplit": "Skill and Specialty Split: a specialty replaces its skill's dice (Handbook p. 59)"
       },
       "Alternates": {

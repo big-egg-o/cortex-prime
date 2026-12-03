@@ -58,6 +58,7 @@ import CharacterData from "../data/actor/character.mjs";
 import { getGameConfig } from "../config/settings.mjs";
 import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLOCKS } from "../rules/actor-layout.mjs";
 import { modEnabled } from "../rules/mods.mjs";
+import { changeHighlights, highlightGroups } from "../rules/highlights.mjs";
 import { roleGuidance } from "../rules/roles.mjs";
 import { specialtyMode } from "../rules/specialties.mjs";
 import { checkCharacterUpdate } from "../rules/traits.mjs";
@@ -96,6 +97,8 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       rollSheetPool(_event, target) { return rollSheetPool(target.dataset.targetKey); },
       reviewPool() { return openPoolBuilder({ beside: this }); },
       removePoolDie(_event, target) { return removePoolDie(target.dataset.dieId); },
+      saveHighlights: CharacterSheet.#onHighlights,
+      applyHighlights: CharacterSheet.#onHighlights,
       addBlock: CharacterSheet.#onAddBlock,
       hideBlock: CharacterSheet.#onHideBlock,
       loseDie: CharacterSheet.#onLoseDie,
@@ -312,13 +315,28 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
         && definition.hasDice && !definition.multiDice;
       const showRoleGuidance = editMode && this.actor.type === "pc" && definition?.features?.roles === true
         && definition.hasDice && modEnabled(config, "roles");
+      const highlightsOn = editMode && this.actor.type === "pc" && definition?.role === "distinctions"
+        && modEnabled(config, "highlightTraits");
+      const groups = highlightsOn ? highlightGroups(config, system, set.id) : [];
       const traits = [];
       const fallbackTraits = [];
       for ( const trait of set.traits ) {
         // An entry the character holds may have its own details or play controls even without dice.
         const group = (play && trait.entryId === null && trait.rollable && trait.fallbackDie !== null)
           ? fallbackTraits : traits;
-        group.push(row(trait));
+        const context = row(trait);
+        if ( highlightsOn && trait.entryId ) {
+          const entry = system.traits[set.id].entries.find(e => e.id === trait.entryId);
+          const pair = entry.highlights;
+          const targetSet = view.sets.find(s => s.id === pair?.setId);
+          const names = pair?.traitIds.map(id => targetSet?.traits.find(t => t.poolTraitId === id)?.name
+            || i18n.localize("CORTEX.Sheet.Highlights.Missing"));
+          context.highlights = {
+            groups, applied: entry.highlightsApplied, summary: names?.join(", "),
+            canApply: !!pair && !entry.highlightsApplied, canChoose: groups.length > 0 && !entry.highlightsApplied
+          };
+        }
+        group.push(context);
       }
       return {
         ...set, free: false, emptyText: i18n.localize("CORTEX.Sheet.NoTraits"), traits,
@@ -522,7 +540,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
   }
 
   _onChangeForm(formConfig, event) {
-    if ( event.target.matches(".cp-block-choice") ) return;
+    if ( event.target.matches(".cp-block-choice, .cp-highlight-choice") ) return;
     return super._onChangeForm(formConfig, event);
   }
 
@@ -560,6 +578,28 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
    */
   static #setEntryOf(target) {
     return { setId: CharacterSheet.#setIdOf(target), entryId: target.closest("[data-entry-id]")?.dataset.entryId };
+  }
+
+  /** Save a pair from the row, or apply its stored pair to the PC in one actor update. */
+  static async #onHighlights(_event, target) {
+    if ( !this.editMode || this.actor.type !== "pc" || target.disabled ) return;
+    const { setId, entryId } = CharacterSheet.#setEntryOf(target);
+    const apply = target.dataset.action === "applyHighlights";
+    const choices = Array.from(target.closest("[data-entry-id]").querySelectorAll(".cp-highlight-choice"),
+      select => select.selectedOptions[0]?.dataset);
+    const selection = !apply && choices.length === 2 && choices[0]?.setId === choices[1]?.setId
+      ? { setId: choices[0]?.setId, traitIds: choices.map(c => c?.traitId) } : null;
+    const result = changeHighlights(getGameConfig(), this.actor.system.toObject(), setId, entryId, selection,
+      apply ? foundry.utils.randomID : null);
+    if ( !result.ok ) return this.#refuse(result.code);
+    target.disabled = true;
+    try {
+      if ( await this.#writeSystem({ traits: result.value.traits }) && result.value.skipped.length ) {
+        ui.notifications.info(game.i18n.format("CORTEX.Sheet.Highlights.Capped", { traits: result.value.skipped.join(", ") }));
+      }
+    } finally {
+      target.disabled = false;
+    }
   }
 
   /**

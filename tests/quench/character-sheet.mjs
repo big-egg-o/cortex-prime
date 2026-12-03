@@ -239,6 +239,47 @@ export function registerCharacterSheetBatch(quench) {
           }
         });
 
+        it("saves and applies a distinction's highlights once from the PC edit sheet", async () => {
+          const config = defaultGameConfig();
+          config.mods.highlightTraits.enabled = true;
+          await storeConfig(config);
+          const { system, distinction } = pcSystem();
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Highlighted traits", type: "pc", system, flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const sheet = await openSheet(actor);
+          const row = () => sheet.element.querySelector(`[data-entry-id="${distinction}"]`);
+          const clickAndRender = async button => {
+            const rendered = nextRender(sheet);
+            button.click();
+            await rendered;
+          };
+          assert.notExists(row().querySelector(".cp-highlights"));
+          await clickAndRender(sheet.element.querySelector('[data-action="toggleEdit"]'));
+          row().querySelector("details.cp-highlight-picker").open = true;
+          const choices = row().querySelectorAll(".cp-highlight-choice");
+          choices[0].value = PHYSICAL;
+          choices[1].value = "cpAttrMental0000";
+          await clickAndRender(row().querySelector('[data-action="saveHighlights"]'));
+          const entries = () => storedSystem(actor).traits;
+          assert.deepEqual(entries()[DISTINCTIONS].entries[0].highlights, {
+            setId: ATTRIBUTES, traitIds: [PHYSICAL, "cpAttrMental0000"]
+          });
+          await clickAndRender(row().querySelector('[data-action="applyHighlights"]'));
+          assert.isTrue(entries()[DISTINCTIONS].entries[0].highlightsApplied);
+          assert.deepEqual(entries()[ATTRIBUTES].entries.find(e => e.defId === PHYSICAL).dice, [10]);
+          assert.deepEqual(entries()[ATTRIBUTES].entries.find(e => e.defId === "cpAttrMental0000").dice, [6]);
+          assert.notExists(row().querySelector('[data-action="applyHighlights"]'));
+          assert.include(row().textContent, "Physical, Mental");
+          const before = entries();
+          config.mods.highlightTraits.enabled = false;
+          const rendered = nextRender(sheet);
+          await storeConfig(config);
+          await rendered;
+          assert.notExists(row().querySelector(".cp-highlights"));
+          assert.deepEqual(entries(), before);
+        });
+
         it("shows creation guidance only in edit mode and preserves ratings across mod changes (RD-01, RD-02, RD-05)", async () => {
           const config = defaultGameConfig();
           config.traitSets[0].name = "Callings";

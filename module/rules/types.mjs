@@ -378,6 +378,8 @@ export const SHUT_DOWN_REASONS = Object.freeze(["manual", STATEMENT_SHUT_DOWN_RE
  *   here, and a later check refuses values that aren't die sizes
  * @property {string} [description] - set entries only: a distinction's descriptive line, a
  *   talent's description (rules 13 and 20)
+ * @property {{setId: string, traitIds: string[]}} [highlights] - the two targets of a distinction
+ * @property {boolean} [highlightsApplied] - creation step already taken
  * @property {string} [statement] - set entries only: (MOD) Trait Statements (rule 16)
  * @property {boolean} [challenged] - set entries only: the statement is challenged and not yet
  *   resolved

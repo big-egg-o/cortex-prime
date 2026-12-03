@@ -97,6 +97,10 @@ function traitEntrySchema() {
     dice: ratingField(),
     // A distinction's descriptive line, a talent's description (rules 13 and 20).
     description: new StringField({ ...OPTIONAL, blank: true }),
+    highlights: new SchemaField({
+      setId: idField(), traitIds: new ArrayField(idField(), { required: true })
+    }, { ...OPTIONAL }),
+    highlightsApplied: new StrictBooleanField({ ...OPTIONAL }),
     // (MOD) Trait Statements (rule 16): the statement, whether it is challenged and not yet
     // resolved, and the rating from before the first unresolved challenge (RQ-022).
     statement: new StringField({ ...OPTIONAL, blank: true }),

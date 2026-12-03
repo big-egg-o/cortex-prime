@@ -49,6 +49,7 @@ it as a draft for the GM to review and **Save**.
 | Mod | Where it applies |
 | --- | --- |
 | Rating Distinctions | PC edit sheets show guidance for assigning different die ratings to distinctions. |
+| Highlighting Other Traits | On the PC edit sheet, choose two traits from one other set under a distinction. Save the pair, then use **Apply highlights** once before other creation step-ups. A trait already at d12 stays there. |
 | Starting Plot Points | **Start session** adds one plot point per assigned player to their PC’s carried balance. Two players sharing one PC add two to that wallet. |
 | Static Difficulty | When starting a test, select a difficulty level and enter the result of any applicable complication roll. The chat card records the target. |
 | Statements as Distinction Alternates | PC sheets use other trait sets in place of distinctions. Enable **Trait statements** on the sets the table uses. Switching back restores the PC’s stored distinctions. |
