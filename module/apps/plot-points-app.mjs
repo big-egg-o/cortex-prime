@@ -7,6 +7,8 @@
 
 import { getGameConfig } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
+import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
+import { DIE_SIZES } from "../rules/types.mjs";
 import { changePlotPoints, getBank, holdsPlotPoints, sessionCharacters, sessionPlayers, startPlotPointSession } from "../plot-points/accounts.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -14,6 +16,8 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 /** Shows a refused change as a notification. */
 function report(result) {
   if ( result.ok ) return;
+  const doomKey = `CORTEX.Doom.Errors.${result.code}`;
+  if ( game.i18n.has(doomKey) ) return ui.notifications.warn(game.i18n.localize(doomKey));
   const key = `CORTEX.PlotPoints.Errors.${result.code}`;
   ui.notifications.warn(game.i18n.has(key) ? game.i18n.localize(key) : result.code);
 }
@@ -37,7 +41,13 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
       adjustDown: (_e, t) => changePlotPoints({
         account: { kind: "actor", actorId: t.dataset.actorId }, delta: -1, reason: "GM_ADJUST"
       }).then(report),
-      startSession: () => startPlotPointSession().then(report)
+      startSession: () => startPlotPointSession().then(report),
+      doomAdd: (_e, t) => changeDoomPool("add", {
+        size: Number(t.closest(".cp-doom-add")?.querySelector("select")?.value)
+      }).then(report),
+      doomStep: (_e, t) => changeDoomPool("step", { index: Number(t.dataset.index) }).then(report),
+      doomSpend: (_e, t) => changeDoomPool("spend", { index: Number(t.dataset.index) }).then(report),
+      doomSpendPp: () => changeDoomPool("spendPp").then(report)
     }
   };
 
@@ -54,7 +64,13 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
       .sort((a, b) => (b.assigned - a.assigned) || a.name.localeCompare(b.name));
     const hint = modEnabled(getGameConfig(), "startingPlotPoints")
       ? "CORTEX.PlotPoints.AdditiveSessionHint" : "CORTEX.PlotPoints.StartSessionHint";
-    return Object.assign(context, { bank: getBank(), pcs, sessionHint: game.i18n.format(hint, { playerCount: players.length }) });
+    const doom = modEnabled(getGameConfig(), "doomPool") ? {
+      dice: getDoomPool().map((size, index) => ({ size, index, canStep: size < 12 })),
+      sizes: DIE_SIZES.map(size => ({ size, selected: size === 6 }))
+    } : null;
+    return Object.assign(context, {
+      bank: getBank(), pcs, doom, sessionHint: game.i18n.format(hint, { playerCount: players.length })
+    });
   }
 
   /** Renders the open window again after any balance changed. */

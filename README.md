@@ -52,6 +52,7 @@ it as a draft for the GM to review and **Save**.
 | Highlighting Other Traits | On the PC edit sheet, choose two traits from one other set under a distinction. Save the pair, then use **Apply highlights** once before other creation step-ups. A trait already at d12 stays there. |
 | Starting Plot Points | **Start session** adds one plot point per assigned player to their PC’s carried balance. Two players sharing one PC add two to that wallet. |
 | Static Difficulty | When starting a test, select a difficulty level and enter the result of any applicable complication roll. The chat card records the target. |
+| Doom Pool | The GM's **Plot points** window shows the doom pool. Add a die, step one up or spend one by hand, or spend the d6 (or the smallest larger die) as 1 PP. Each change posts a chat line. The bank, difficulty dice and hitches don't use the pool yet. |
 | Statements as Distinction Alternates | PC sheets use other trait sets in place of distinctions. Enable **Trait statements** on the sets the table uses. Switching back restores the PC’s stored distinctions. |
 | Roles | Mark the set that holds your roles with the **Roles** feature. PC edit sheets show the usual starting array for that many roles and note ratings that differ from it. |
 | Specialties | Turn on **Sub-traits** for the skills set and add specialties under a skill. On the play sheet each rated specialty gets its own pool button; its dice join the skill's, at no plot point cost. The roll card notes a second specialty, or a specialty without its skill. |

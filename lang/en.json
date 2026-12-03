@@ -506,6 +506,7 @@
         "specialties": "Specialties: a specialty adds its dice to its skill's (Handbook p. 59)",
         "stress": "Stress (Handbook pp. 39–40)",
         "trauma": "Trauma (requires Stress, Handbook p. 41)",
+        "doomPool": "Doom Pool: the GM's pool of dice (Handbook p. 32)",
         "highlightTraits": "Highlighting Other Traits (Handbook p. 50)",
         "skillSpecialtySplit": "Skill and Specialty Split: a specialty replaces its skill's dice (Handbook p. 59)"
       },
@@ -607,6 +608,28 @@
       "Warnings": {
         "DISTINCTIONS_SET_MISSING": "No trait set has the distinctions role. You can still save. Without distinctions, most pools lose a die; Handbook p. 66 suggests making up for it, for example with a further prime set or with other traits that add dice.",
         "PRIME_SETS_TOO_FEW": "Fewer than two trait sets have the prime role. You can still save. The Handbook advises at least two prime sets, since they give most rolls their basic dice (pp. 26, 47)."
+      }
+    },
+    "Doom": {
+      "Title": "Doom pool",
+      "Empty": "No dice",
+      "Add": "Add die",
+      "AddSize": "Size of the die to add",
+      "StepUp": "Step this die up once",
+      "Spend": "Spend this die",
+      "SpendPp": "Spend as 1 PP",
+      "Hint": "A PP costs the d6, or the smallest larger die. A d12 can't be stepped up. Start-of-session dice and hitches are set by hand for now.",
+      "Log": {
+        "Added": "Doom pool: {die} added, now {pool}",
+        "Stepped": "Doom pool: {die} stepped up, now {pool}",
+        "Spent": "Doom pool: {die} spent, now {pool}",
+        "SpentPp": "Doom pool: {die} spent as 1 PP, now {pool}"
+      },
+      "Errors": {
+        "DOOM_D12_STEP": "A d12 in the doom pool can't be stepped up.",
+        "NO_DOOM_DIE_FOR_PP": "The doom pool has no d6 or larger die to spend as a PP.",
+        "DOOM_DIE_NOT_FOUND": "That die isn't in the doom pool any more.",
+        "INVALID_DOOM_POOL": "The stored doom pool isn't a list of dice."
       }
     },
     "PlotPoints": {
