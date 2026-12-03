@@ -13,7 +13,8 @@
  * Foundry default).
  *
  * Usage:   node scripts/run-quench-players.mjs
- * Uses the installed Edge by default. Set CP_TESTS_BROWSER_CHANNEL=chrome to use installed Chrome.
+ * Browser: the installed Edge on Windows, otherwise the installed Chromium or Chrome. Set
+ * CP_TESTS_BROWSER_CHANNEL (e.g. chrome) or CP_TESTS_BROWSER_PATH to choose another.
  * Passwords (only for users that have one): CP_TESTS_GM_PASSWORD, CP_TESTS_PLAYER1_PASSWORD and
  * CP_TESTS_PLAYER2_PASSWORD in the environment. Never pass them on the command line or store them
  * in a file.
@@ -21,7 +22,7 @@
 
 import { chromium } from "playwright-core";
 
-import { BROWSER_CHANNEL, TIMEOUT_MS, fail, joinWorld } from "./foundry-session.mjs";
+import { browserLaunchOptions, TIMEOUT_MS, fail, joinWorld } from "./foundry-session.mjs";
 
 const RELAY_MODULE = "/systems/cortex-prime/module/contest/relay.mjs";
 const GM_NAME = "Gamemaster";
@@ -125,7 +126,7 @@ async function checkStaticTest(gm, roller, observer, rollerId) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ channel: BROWSER_CHANNEL });
+  const browser = await chromium.launch(browserLaunchOptions());
   let gm = null;
   let messageId = null;
   try {
