@@ -12,6 +12,7 @@ import { BANK_SETTING, getBank } from "../../module/plot-points/accounts.mjs";
 import TraitTrackerApp, { knownHolders } from "../../module/apps/trait-tracker-app.mjs";
 import { addTraitToPool, openPoolBuilder } from "../../module/apps/pool-builder.mjs";
 import { GAME_CONFIG_SETTING, getGameConfig } from "../../module/config/settings.mjs";
+import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { pcLayoutId } from "../../module/rules/actor-layout.mjs";
 import { poolTraitReport, traitSetById } from "../../module/rules/index.mjs";
 import { postPoolRoll } from "../../module/dice/post-pool-roll.mjs";
@@ -620,6 +621,53 @@ export function registerTraitStoreBatch(quench) {
       });
 
       describe("the tracker", () => {
+        it("rests selected PCs and an unlinked token while keeping its base PC's stress", async () => {
+          const prior = getGameConfig();
+          const config = addHarmTrack(prior, "stress", "Fatigue", foundry.utils.randomID);
+          const set = config.traitSets.at(-1);
+          const dialog = foundry.applications.api.DialogV2;
+          const original = dialog.input;
+          try {
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+            const pcs = [];
+            for ( const name of ["River", "Valley", "Away"] ) {
+              pcs.push(await createActor("pc", name, { traits: { [set.id]: { entries: [{
+                id: foundry.utils.randomID(), defId: set.traits[0].id, name: "Fatigue", dice: [8]
+              }] } } }));
+            }
+            const scene = await getDocumentClass("Scene").create({ name: PREFIX, flags: { [SYSTEM_ID]: { [TEST_FLAG]: true } } });
+            const token = await pcs[2].getTokenDocument({ name: "Away copy", actorLink: false });
+            const [copy] = await scene.createEmbeddedDocuments("Token", [token.toObject()]);
+            const app = await TraitTrackerApp.open();
+            dialog.input = async ({ content }) => {
+              const preview = document.createElement("div");
+              preview.innerHTML = content;
+              const selected = {};
+              const names = [pcs[0].name, pcs[1].name, `${copy.name} (${scene.name})`];
+              for ( const label of preview.querySelectorAll("label") ) {
+                if ( names.includes(label.textContent.trim()) ) selected[label.querySelector("input").name] = true;
+              }
+              return selected;
+            };
+            const button = app.element.querySelector('[data-action="restfulScene"]');
+            const veto = Hooks.on("preUpdateActor", actor => actor.id !== pcs[1].id);
+            try {
+              await app.options.actions.restfulScene.call(app, new PointerEvent("click"), button);
+              assert.deepEqual(pcs.map(pc => pc.system.toObject().traits[set.id].entries[0].dice), [[8], [8], [8]]);
+              assert.deepEqual(copy.actor.system.toObject().traits[set.id].entries[0].dice, [8]);
+              assert.isFalse(button.disabled);
+            } finally {
+              Hooks.off("preUpdateActor", veto);
+            }
+            await app.options.actions.restfulScene.call(app, new PointerEvent("click"), button);
+            assert.deepEqual(copy.actor.system.toObject().traits[set.id].entries[0].dice, [6]);
+            assert.deepEqual(pcs.map(pc => pc.system.toObject().traits[set.id].entries[0].dice), [[6], [6], [8]]);
+          } finally {
+            dialog.input = original;
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, prior);
+          }
+        });
+
         it("opens with every sheet closed and lists an unassigned complication with its note", async () => {
           const id = foundry.utils.randomID(16);
           await sendTraitStoreRequest("addComplication", { id, name: "Alarm Raised", size: 8, holder: { kind: "unassigned" } });
