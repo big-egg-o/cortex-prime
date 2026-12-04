@@ -144,14 +144,16 @@ export function takeStressChanges(config, system, { setId, typeId, incoming }, m
 /** Partial actor update that brings a stressed-out PC back for a new scene; ratings are kept. */
 export function endStressedOutChanges(config, system) {
   const traits = {};
+  if ( !modEnabled(config, "stress") ) return ok(traits);
   for ( const set of trackSets(config, system, "stress") ) {
     const stored = system.traits[set.id]?.entries ?? [];
-    if ( !stored.some(e => e.takenOut) ) continue;
-    traits[set.id] = { entries: stored.map(entry => {
+    const entries = stored.map(entry => {
+      if ( !entry.takenOut || !visibleEntry(set, entry) ) return entry;
       const rest = { ...entry };
       delete rest.takenOut;
       return rest;
-    }) };
+    });
+    if ( entries.some((entry, i) => entry !== stored[i]) ) traits[set.id] = { entries };
   }
   return ok(traits);
 }
