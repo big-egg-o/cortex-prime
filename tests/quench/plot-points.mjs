@@ -272,6 +272,20 @@ export function registerPlotPointsBatch(quench) {
           await rendered;
         }
 
+        it("overlapping edits spend the displayed size and refuse a die already spent", async () => {
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6, 10]);
+          const refused = await CONFIG.queries["cortex-prime.changeDoomPool"](
+            { action: "add", size: 12 }, { user: game.users.find(user => !user.isGM) }
+          );
+          assert.deepEqual(refused, { ok: false, code: "GM_REQUIRED" });
+          const [first, second] = await Promise.all([
+            changeDoomPool("spend", { index: 0 }), changeDoomPool("spend", { index: 0 })
+          ]);
+          assert.isTrue(first.ok, first.code);
+          assert.deepEqual(second, { ok: false, code: "DOOM_DIE_NOT_FOUND" });
+          assert.deepEqual(getDoomPool(), [10]);
+        });
+
         it("keeps the previous pool when the chat record is refused", async () => {
           const draft = getGameConfig();
           draft.mods.doomPool = { enabled: true };

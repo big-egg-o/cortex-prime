@@ -6,16 +6,18 @@
  */
 
 import { doomAdd, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../rules/doom-pool.mjs";
-import { settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
+import { queueWorldChange, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 
 const SYSTEM_ID = "cortex-prime";
+const DOOM_QUERY = "cortex-prime.changeDoomPool";
 
 /** The key of the doom pool setting. */
 export const DOOM_POOL_SETTING = "doomPool";
 
 /** Registers the doom pool setting; called from the `init` hook. */
 export function registerDoomPoolSetting() {
+  CONFIG.queries[DOOM_QUERY] = handleDoomQuery;
   const { ArrayField, NumberField } = foundry.data.fields;
   game.settings.register(SYSTEM_ID, DOOM_POOL_SETTING, {
     name: "CORTEX.Doom.Title",
@@ -44,9 +46,32 @@ export function doomText(dice) {
  * @param {{size?: number, index?: number, effect?: string, selected?: number[]}} [input]
  * @returns {Promise<{ok: boolean, code?: string, value?: object}>}
  */
-export async function changeDoomPool(action, { size, index, effect, selected } = {}) {
-  if ( !game.user.isGM ) return { ok: false, code: "GM_REQUIRED" };
+export async function changeDoomPool(action, input = {}) {
+  const gm = game.users.activeGM;
+  if ( !game.user.isGM || !gm ) return { ok: false, code: "GM_REQUIRED" };
+  const request = { ...input, action };
+  if ( action === "step" || action === "spend" ) request.size ??= getDoomPool()[input.index];
+  if ( gm.isSelf ) return handleDoomQuery(request, { user: game.user });
+  try {
+    return await gm.query(DOOM_QUERY, request, { timeout: 15000 });
+  } catch ( error ) {
+    console.error(error);
+    return { ok: false, code: "DOOM_REPLY_LOST" };
+  }
+}
+
+/** The query transport supplies the sender. Recheck the active GM when the queued write begins. */
+function handleDoomQuery(request, { user }) {
+  if ( !user?.isGM ) return { ok: false, code: "GM_REQUIRED" };
+  return queueWorldChange(() => {
+    if ( !game.users.activeGM?.isSelf ) return { ok: false, code: "GM_REQUIRED" };
+    return applyDoomChange(request ?? {});
+  });
+}
+
+async function applyDoomChange({ action, size, effect, selected }) {
   const before = getDoomPool();
+  const index = before.indexOf(size);
   let result;
   let detail;
   if ( action === "add" ) {
