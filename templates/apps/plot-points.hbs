@@ -23,7 +23,7 @@
     <ul class="cp-doom-dice">
       {{#each doom.dice}}
       <li class="cp-doom-die" data-size="{{ this.size }}">
-        <strong>d{{ this.size }}</strong>
+        <label><input type="checkbox" name="sceneDie" value="{{ this.size }}" aria-label="{{ localize "CORTEX.Doom.SelectDie" size=this.size }}"> <strong>d{{ this.size }}</strong></label>
         {{#if this.canStep}}<button type="button" class="icon fa-solid fa-arrow-up" data-action="doomStep" data-index="{{ this.index }}"
           data-tooltip="{{ localize "CORTEX.Doom.StepUp" }}" aria-label="{{ localize "CORTEX.Doom.StepUp" }}"></button>{{/if}}
         <button type="button" class="icon fa-solid fa-xmark" data-action="doomSpend" data-index="{{ this.index }}"
@@ -40,6 +40,17 @@
       <button type="button" data-action="doomAdd">{{ localize "CORTEX.Doom.Add" }}</button>
       <button type="button" data-action="doomSpendPp">{{ localize "CORTEX.Doom.SpendPp" }}</button>
     </div>
+    {{#if doom.dice.length}}
+    <fieldset>
+      <legend>{{ localize "CORTEX.Doom.SceneSpend" }}</legend>
+      <p class="hint">{{ localize "CORTEX.Doom.SceneHint" }}</p>
+      <select name="sceneEffect" aria-label="{{ localize "CORTEX.Doom.SceneSpend" }}">
+        {{#each doom.effects}}<option value="{{ this.id }}" data-hint="{{ this.hint }}">{{ this.label }}</option>{{/each}}
+      </select>
+      <p class="hint cp-doom-guidance" aria-live="polite">{{ doom.effects.[0].hint }}</p>
+      <button type="button" data-action="doomScene">{{ localize "CORTEX.Doom.PaySelected" }}</button>
+    </fieldset>
+    {{/if}}
     <p class="hint">{{ localize "CORTEX.Doom.Hint" }}</p>
   </div>
   {{/if}}

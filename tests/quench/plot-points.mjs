@@ -288,6 +288,26 @@ export function registerPlotPointsBatch(quench) {
           }
         });
 
+        it("DM-10: ends a scene with two selected dice and records the narrated effect", async () => {
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: true };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6, 12, 12]);
+          app = await PlotPointsApp.open();
+          for ( const input of app.element.querySelectorAll('input[name="sceneDie"][value="12"]') ) input.checked = true;
+          const select = app.element.querySelector('[name="sceneEffect"]');
+          select.value = "endScene";
+          select.dispatchEvent(new Event("change"));
+          assert.equal(app.element.querySelector(".cp-doom-guidance").textContent, game.i18n.localize("CORTEX.Doom.Guidance.endScene"));
+          const button = app.element.querySelector('[data-action="doomScene"]');
+          const count = doomLines().length;
+          await app.options.actions.doomScene.call(app, new PointerEvent("click"), button);
+          assert.deepEqual(getDoomPool(), [6]);
+          assert.lengthOf(doomLines(), count + 1);
+          assert.include(doomLines().at(-1).content, game.i18n.localize("CORTEX.Doom.Effect.endScene"));
+          assert.include(doomLines().at(-1).content, "d12 d12");
+        });
+
         it("shows no doom pool with the switch off, then adds, steps and spends dice from the window", async () => {
           const draft = getGameConfig();
           draft.mods.doomPool = { enabled: false };

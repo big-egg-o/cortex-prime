@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doomAdd, doomPoolWellFormed, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../../module/rules/doom-pool.mjs";
+import { doomAdd, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../../module/rules/doom-pool.mjs";
 
 describe("Doom Pool (MOD, Handbook p. 32)", () => {
   it("DM-03: a hitch on a d10 adds a d10", () => {
@@ -26,6 +26,18 @@ describe("Doom Pool (MOD, Handbook p. 32)", () => {
   it("DM-09: a spent die leaves the pool", () => {
     expect(doomSpend([8, 6, 10], 1).value).toEqual({ dice: [6, 10], spent: 8 });
     expect(doomSpend([12, 12, 6], 2).value).toEqual({ dice: [6, 12], spent: 12 });
+  });
+
+  it("DM-10: removes the selected dice together, including two equal dice to end a scene", () => {
+    const pool = [12, 6, 12];
+    expect(doomSceneSpend(pool, "endScene", [12, 12]).value).toEqual([6]);
+    expect(doomSceneSpend(pool, "endScene", [6, 12]).value).toEqual([12]);
+    expect(doomSceneSpend(pool, "split", [6]).value).toEqual([12, 12]);
+    expect(doomSceneSpend(pool, "endScene", [6, 6]).code).toBe("DOOM_DIE_NOT_FOUND");
+    expect(doomSceneSpend(pool, "endScene", [12]).code).toBe("SELECT_TWO_DOOM_DICE");
+    expect(doomSceneSpend(pool, "asset", [6, 12]).code).toBe("SELECT_ONE_DOOM_DIE");
+    expect(doomSceneSpend(pool, "unknown", [6]).code).toBe("INVALID_INPUT");
+    expect(pool).toEqual([12, 6, 12]);
   });
 
   it("refuses a pool that isn't a list of die sizes and leaves its input alone", () => {
