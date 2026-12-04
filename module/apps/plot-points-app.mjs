@@ -45,8 +45,8 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
       doomAdd: (_e, t) => changeDoomPool("add", {
         size: Number(t.closest(".cp-doom-add")?.querySelector("select")?.value)
       }).then(report),
-      doomStep: (_e, t) => changeDoomPool("step", { index: Number(t.dataset.index) }).then(report),
-      doomSpend: (_e, t) => changeDoomPool("spend", { index: Number(t.dataset.index) }).then(report),
+      doomStep: (_e, t) => changeDoomPool("step", { size: Number(t.closest(".cp-doom-die").dataset.size) }).then(report),
+      doomSpend: (_e, t) => changeDoomPool("spend", { size: Number(t.closest(".cp-doom-die").dataset.size) }).then(report),
       doomSpendPp: () => changeDoomPool("spendPp").then(report)
     }
   };

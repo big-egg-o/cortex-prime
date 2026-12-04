@@ -49,3 +49,13 @@ export async function writeCompleteBatch(operations) {
   const written = await foundry.documents.modifyBatch(operations);
   return written?.length === counts.length && counts.every((n, i) => written[i]?.length === n);
 }
+
+// Trait actions may also grow the Doom Pool. Both writers take turns on the active GM's client.
+let pending = Promise.resolve();
+
+/** Run a world resource change after earlier changes finish, including when a write failed. */
+export function queueWorldChange(change) {
+  const run = pending.then(change);
+  pending = run.catch(() => {});
+  return run;
+}

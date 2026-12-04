@@ -25,7 +25,7 @@ import { holdsPlotPoints, ledgerEntryData } from "../plot-points/accounts.mjs";
 import { ACT_THROUGH_FLAG, ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitFacts } from "./card-traits.mjs";
 import { TRAIT_SET_MARKS, markedTraitSets } from "../rules/game-config.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
-import { getGameConfig, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
+import { getGameConfig, queueWorldChange, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { DOOM_POOL_SETTING, doomText, getDoomPool } from "../plot-points/doom-pool.mjs";
 
@@ -124,9 +124,6 @@ export function notifyTraitStoreResult(result) {
 /** The flag that marks a roll card whose hitch choice is finished (rule 18). */
 export const HITCHES_DONE_FLAG = "hitchesDone";
 
-/** The tail of the GM's queue: store requests run one after another. */
-let queue = Promise.resolve();
-
 /**
  * The GM side's query handler. Requests run one at a time, so each sees the previous write. It
  * never throws: a failure becomes WRITE_FAILED or REQUEST_FAILED, with the error in the console.
@@ -135,9 +132,7 @@ let queue = Promise.resolve();
  * @returns {Promise<{ok: boolean, code?: string, value?: object}>}
  */
 export function handleTraitStoreQuery(request, { user }) {
-  const run = queue.then(() => processRequest(request, user));
-  queue = run.catch(() => {});
-  return run.catch(err => {
+  return queueWorldChange(() => processRequest(request, user)).catch(err => {
     console.error(err);
     return fail("REQUEST_FAILED");
   });
@@ -314,7 +309,7 @@ export function actorFromKey(key) {
  * @returns {Promise<{ok: boolean, code?: string, value?: object}>}
  */
 async function processRequest(request, user) {
-  if ( !game.user.isGM ) return fail("GM_REQUIRED");
+  if ( !game.users.activeGM?.isSelf ) return fail("GM_REQUIRED");
   const store = getTraitStore();
   const roll = readRoll(request, user);
   const card = readCard(request, user);

@@ -628,6 +628,8 @@
         "SpentPp": "Doom pool: {die} spent as 1 PP, now {pool}"
       },
       "Errors": {
+        "DOOM_REPLY_LOST": "The active GM did not confirm the change. Check the pool and chat before trying again.",
+        "GM_REQUIRED": "An active GM is required to change the doom pool.",
         "DOOM_D12_STEP": "A d12 in the doom pool can't be stepped up.",
         "NO_DOOM_DIE_FOR_PP": "The doom pool has no d6 or larger die to spend as a PP.",
         "DOOM_DIE_NOT_FOUND": "That die isn't in the doom pool any more.",
