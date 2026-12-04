@@ -25,7 +25,7 @@ import { holdsPlotPoints, ledgerEntryData } from "../plot-points/accounts.mjs";
 import { ACT_THROUGH_FLAG, ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitFacts } from "./card-traits.mjs";
 import { TRAIT_SET_MARKS, markedTraitSets } from "../rules/game-config.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
-import { getGameConfig, settingOperation } from "../config/world-settings.mjs";
+import { getGameConfig, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { DOOM_POOL_SETTING, doomText, getDoomPool } from "../plot-points/doom-pool.mjs";
 
@@ -453,6 +453,5 @@ async function writeBatch(store, payment, actorDocs, cardUpdate, messageRef, act
     });
   }
   if ( cardUpdate ) operations.push({ action: "update", documentName: "ChatMessage", updates: [cardUpdate] });
-  const results = await foundry.documents.modifyBatch(operations);
-  return Array.isArray(results) && (results.length === operations.length) && results.every(r => r?.length === 1);
+  return writeCompleteBatch(operations);
 }

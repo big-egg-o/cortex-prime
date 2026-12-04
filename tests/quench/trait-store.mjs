@@ -298,8 +298,6 @@ export function registerTraitStoreBatch(quench) {
           stored = game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`) ? getDoomPool() : null;
         });
         after(async () => {
-          const lines = game.messages.filter(m => m.content.includes("cp-doom-entry")).map(m => m.id);
-          if ( lines.length ) await ChatMessage.implementation.deleteDocuments(lines);
           if ( stored ) await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, stored);
           else await game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`)?.delete();
           await setGameConfig(config);
@@ -324,7 +322,7 @@ export function registerTraitStoreBatch(quench) {
           assert.deepEqual(getDoomPool(), [10, 10, 10]);
           assert.equal(message.system.rolled[0].state, "hitch-activated");
           assert.deepEqual(message.system.pp.otherLines.map(l => l.reason), ["HITCH_DOOM"]);
-          assert.lengthOf(game.messages.filter(m => m.content.includes("cp-doom-entry")), 1);
+          assert.lengthOf(game.messages.filter(m => !messages.has(m.id) && m.content.includes("cp-doom-entry")), 1);
           await applyCardChange(message, { action: "confirm" });
           assert.isTrue((await settleRollPp(message)).ok);
           assert.equal(pc.system.plotPoints, 1);

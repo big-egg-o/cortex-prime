@@ -20,3 +20,32 @@ export function settingOperation(key, value) {
   if ( current?._id ) return { action: "update", documentName: "Setting", updates: [{ _id: current._id, value: json }] };
   return { action: "create", documentName: "Setting", data: [{ key: `${SYSTEM_ID}.${key}`, value: json }] };
 }
+
+/**
+ * V14.369 replaces an operation's input array during client preparation. A hook veto or
+ * validation failure can shorten that array before the backend sends the remaining batch.
+ * Reject the shortened operation at that point, while no balances have been written.
+ * @param {object} operation - an Actor, Setting or ChatMessage write in the batch
+ * @returns {number} the number of documents expected in its response
+ */
+function requireAllDocuments(operation) {
+  const key = operation.action === "update" ? "updates" : "data";
+  let documents = operation[key];
+  const count = documents.length;
+  Object.defineProperty(operation, key, {
+    enumerable: true, configurable: true,
+    get: () => documents,
+    set(prepared) {
+      if ( prepared.length !== count ) throw new Error(`Batch refused by ${operation.documentName} preparation`);
+      documents = prepared;
+    }
+  });
+  return count;
+}
+
+/** Submit related writes together and refuse a partial batch during client preparation. */
+export async function writeCompleteBatch(operations) {
+  const counts = operations.map(requireAllDocuments);
+  const written = await foundry.documents.modifyBatch(operations);
+  return written?.length === counts.length && counts.every((n, i) => written[i]?.length === n);
+}

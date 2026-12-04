@@ -6,6 +6,7 @@
  */
 
 import { doomAdd, doomPoolWellFormed, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../rules/doom-pool.mjs";
+import { settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 
 const SYSTEM_ID = "cortex-prime";
@@ -66,13 +67,17 @@ export async function changeDoomPool(action, { size, index } = {}) {
   if ( !result.ok ) return result;
   const dice = result.value;
   try {
-    await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, dice);
     const key = { add: "Added", step: "Stepped", spend: "Spent", spendPp: "SpentPp" }[action];
     const text = game.i18n.format(`CORTEX.Doom.Log.${key}`, { ...detail, pool: doomText(dice) });
-    await ChatMessage.implementation.create({
+    const message = {
       content: `<p class="cp-doom-entry">${foundry.utils.escapeHTML(text)}</p>`,
       speaker: { alias: game.i18n.localize("CORTEX.Doom.Title") }
-    });
+    };
+    const written = await writeCompleteBatch([
+      settingOperation(DOOM_POOL_SETTING, dice),
+      { action: "create", documentName: "ChatMessage", data: [message] }
+    ]);
+    if ( !written ) return { ok: false, code: "WRITE_FAILED" };
   }
   catch( err ) {
     console.error(err);

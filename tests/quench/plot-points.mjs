@@ -12,7 +12,7 @@ import {
 } from "../../module/plot-points/accounts.mjs";
 import { rollPpData, settleRollPp, storedLines } from "../../module/plot-points/roll-pp.mjs";
 import PlotPointsApp from "../../module/apps/plot-points-app.mjs";
-import { DOOM_POOL_SETTING, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
+import { DOOM_POOL_SETTING, changeDoomPool, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
 import { getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
 import { applyCardChange } from "../../module/dice/card-actions.mjs";
 import { preparePoolRollCardContext } from "../../module/dice/pool-roll-card.mjs";
@@ -249,15 +249,16 @@ export function registerPlotPointsBatch(quench) {
       });
 
       describe("doom pool (MOD, DM-01, DM-03 to DM-07)", () => {
-        let config, stored, app;
+        let config, stored, app, existingLines;
         const doomLines = () => game.messages.filter(m => m.content.includes("cp-doom-entry"));
         before(async () => {
           config = getGameConfig();
+          existingLines = new Set(doomLines().map(m => m.id));
           stored = game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`) ? getDoomPool() : null;
         });
         after(async () => {
           if ( app ) await app.close();
-          const lines = doomLines().map(m => m.id);
+          const lines = doomLines().filter(m => !existingLines.has(m.id)).map(m => m.id);
           if ( lines.length ) await ChatMessage.implementation.deleteDocuments(lines);
           if ( stored ) await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, stored);
           else await game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`)?.delete();
@@ -270,6 +271,22 @@ export function registerPlotPointsBatch(quench) {
           app.element.querySelector(selector).click();
           await rendered;
         }
+
+        it("keeps the previous pool when the chat record is refused", async () => {
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: true };
+          await setGameConfig(draft);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6]);
+          const count = doomLines().length;
+          const hook = Hooks.on("preCreateChatMessage", message => !message.content.includes("cp-doom-entry"));
+          try {
+            assert.deepEqual(await changeDoomPool("add", { size: 10 }), { ok: false, code: "WRITE_FAILED" });
+            assert.deepEqual(getDoomPool(), [6]);
+            assert.lengthOf(doomLines(), count);
+          } finally {
+            Hooks.off("preCreateChatMessage", hook);
+          }
+        });
 
         it("shows no doom pool with the switch off, then adds, steps and spends dice from the window", async () => {
           const draft = getGameConfig();
