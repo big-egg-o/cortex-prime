@@ -6,7 +6,7 @@
  * @module plot-points/accounts
  */
 
-import { getGameConfig, settingOperation } from "../config/world-settings.mjs";
+import { getGameConfig, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { changeBalance, ppChangeAllowed, startSession } from "../rules/plot-points.mjs";
 
@@ -229,35 +229,11 @@ async function applySessionStart() {
   const operations = [settingOperation(BANK_SETTING, result.value.bank)];
   if ( updates.length ) operations.push({ action: "update", documentName: "Actor", updates });
   operations.push({ action: "create", documentName: "ChatMessage", data: entries });
-  const counts = operations.map(requireAllDocuments);
   try {
-    const written = await foundry.documents.modifyBatch(operations);
-    if ( written?.length === counts.length && counts.every((n, i) => written[i]?.length === n) ) return result;
+    if ( await writeCompleteBatch(operations) ) return result;
   }
   catch ( error ) {
     console.error(error);
   }
   return { ok: false, code: "WRITE_FAILED" };
-}
-
-/**
- * V14.369 replaces an operation's input array during client preparation. A hook veto or
- * validation failure can shorten that array before the backend sends the remaining batch.
- * Reject the shortened operation at that point, while no balances have been written.
- * @param {object} operation - an Actor, Setting or ChatMessage write in this session start
- * @returns {number} the number of documents expected in its response
- */
-function requireAllDocuments(operation) {
-  const key = operation.action === "update" ? "updates" : "data";
-  let documents = operation[key];
-  const count = documents.length;
-  Object.defineProperty(operation, key, {
-    enumerable: true, configurable: true,
-    get: () => documents,
-    set(prepared) {
-      if ( prepared.length !== count ) throw new Error(`Session start refused by ${operation.documentName} preparation`);
-      documents = prepared;
-    }
-  });
-  return count;
 }

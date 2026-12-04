@@ -24,6 +24,7 @@ export const PP_REASONS = Object.freeze({
   D4_COMPLICATION: "gain",
   SFX_GAIN: "gain",
   HITCH_COMPLICATION: "gain",
+  HITCH_DOOM: "gain",
   GIVE_IN: "gain",
   AWARD: "gain",
   SESSION_START: "gain",
@@ -38,7 +39,7 @@ export const PP_REASONS = Object.freeze({
 
 /** The reasons a roll's lines may carry: the pool, the roll card, and gains other specs add (P10). */
 export const ROLL_REASONS = Object.freeze([
-  "HINDER", "D4_COMPLICATION", "SFX_GAIN", "HITCH_COMPLICATION", "EXTRA_TRAIT", "EXTRA_RESULT", "EXTRA_EFFECT_DIE",
+  "HINDER", "D4_COMPLICATION", "SFX_GAIN", "HITCH_COMPLICATION", "HITCH_DOOM", "EXTRA_TRAIT", "EXTRA_RESULT", "EXTRA_EFFECT_DIE",
   "SFX_SPEND"
 ]);
 
@@ -172,7 +173,7 @@ function lineProblem(line, allowedReasons) {
   if ( !isOptionalString(line.label) || !isOptionalString(line.sourceId) ) return "INVALID_PP_INPUT";
   if ( line.direction === "gain" ) {
     if ( typeof line.usableThisRoll !== "boolean" ) return "INVALID_PP_INPUT";
-    if ( (line.reason === "HITCH_COMPLICATION") && line.usableThisRoll ) return "INVALID_PP_INPUT";
+    if ( ["HITCH_COMPLICATION", "HITCH_DOOM"].includes(line.reason) && line.usableThisRoll ) return "INVALID_PP_INPUT";
   }
   else if ( line.usableThisRoll !== undefined ) return "INVALID_PP_INPUT";
   if ( !isWholeFrom(line.amount, 1) ) return "INVALID_PP_AMOUNT";

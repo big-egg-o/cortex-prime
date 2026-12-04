@@ -16,6 +16,33 @@
   {{else}}
   <p class="hint">{{ localize "CORTEX.PlotPoints.NoPcs" }}</p>
   {{/each}}
+  {{#if doom}}
+  <hr>
+  <div class="cp-doom-pool">
+    <h4>{{ localize "CORTEX.Doom.Title" }}</h4>
+    <ul class="cp-doom-dice">
+      {{#each doom.dice}}
+      <li class="cp-doom-die" data-size="{{ this.size }}">
+        <strong>d{{ this.size }}</strong>
+        {{#if this.canStep}}<button type="button" class="icon fa-solid fa-arrow-up" data-action="doomStep" data-index="{{ this.index }}"
+          data-tooltip="{{ localize "CORTEX.Doom.StepUp" }}" aria-label="{{ localize "CORTEX.Doom.StepUp" }}"></button>{{/if}}
+        <button type="button" class="icon fa-solid fa-xmark" data-action="doomSpend" data-index="{{ this.index }}"
+          data-tooltip="{{ localize "CORTEX.Doom.Spend" }}" aria-label="{{ localize "CORTEX.Doom.Spend" }}"></button>
+      </li>
+      {{else}}
+      <li class="hint">{{ localize "CORTEX.Doom.Empty" }}</li>
+      {{/each}}
+    </ul>
+    <div class="cp-doom-add">
+      <select aria-label="{{ localize "CORTEX.Doom.AddSize" }}">
+        {{#each doom.sizes}}<option value="{{ this.size }}" {{#if this.selected}}selected{{/if}}>d{{ this.size }}</option>{{/each}}
+      </select>
+      <button type="button" data-action="doomAdd">{{ localize "CORTEX.Doom.Add" }}</button>
+      <button type="button" data-action="doomSpendPp">{{ localize "CORTEX.Doom.SpendPp" }}</button>
+    </div>
+    <p class="hint">{{ localize "CORTEX.Doom.Hint" }}</p>
+  </div>
+  {{/if}}
   <button type="button" class="cp-pp-start" data-action="startSession"><i class="fa-solid fa-sun" inert></i> {{ localize "CORTEX.PlotPoints.StartSession" }}</button>
   <p class="hint">{{ sessionHint }}</p>
 </section>

@@ -168,6 +168,29 @@ describe("assets (rules 3 to 9)", () => {
   });
 });
 
+describe("hitches into the doom pool (Doom Pool (MOD), Handbook p. 32)", () => {
+  const doom = (rolled, allocations, pool) => applyHitches({ rolled, side: "player", allocations, complications: [], doom: pool });
+
+  it("DM-03: a single hitch on a d10 adds a d10 and pays the roller one PP not usable on this roll", () => {
+    const result = doom(roll("d10:1", "d8:6", "d6:4"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], [10, 10]).value;
+    expect(result.doom).toEqual([10, 10, 10]);
+    expect(result.complications).toEqual([]);
+    expect(result.ppLines).toEqual([{
+      reason: "HITCH_DOOM", direction: "gain", amount: 1, label: "d10", sourceId: "r0", usableThisRoll: false
+    }]);
+    expect(result.rolled[0].state).toBe("hitch-activated");
+  });
+
+  it("refuses without the mod, and waits for RQ-065 with several hitches and for a botch", () => {
+    expect(doom(roll("d10:1", "d8:6"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], null))
+      .toEqual({ ok: false, code: "DOOM_POOL_OFF" });
+    expect(doom(roll("d10:1", "d8:1", "d6:4"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], [6]))
+      .toEqual({ ok: false, code: "RULING_PENDING" });
+    expect(doom(roll("d10:1"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], [6]))
+      .toEqual({ ok: false, code: "RULING_PENDING" });
+  });
+});
+
 describe("hitches and botches (rules 16 and 17)", () => {
   const hitches = (rolled, allocations, complications = []) => applyHitches({ rolled, side: "player", allocations, complications });
 
