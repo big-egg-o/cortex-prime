@@ -5,17 +5,19 @@
  * @module plot-points/doom-pool
  */
 
-import { doomAdd, doomPoolWellFormed, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../rules/doom-pool.mjs";
-import { settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
+import { doomAdd, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../rules/doom-pool.mjs";
+import { queueWorldChange, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 
 const SYSTEM_ID = "cortex-prime";
+const DOOM_QUERY = "cortex-prime.changeDoomPool";
 
 /** The key of the doom pool setting. */
 export const DOOM_POOL_SETTING = "doomPool";
 
 /** Registers the doom pool setting; called from the `init` hook. */
 export function registerDoomPoolSetting() {
+  CONFIG.queries[DOOM_QUERY] = handleDoomQuery;
   const { ArrayField, NumberField } = foundry.data.fields;
   game.settings.register(SYSTEM_ID, DOOM_POOL_SETTING, {
     name: "CORTEX.Doom.Title",
@@ -40,13 +42,36 @@ export function doomText(dice) {
 
 /**
  * Changes the doom pool on the GM's client and posts the change.
- * @param {"add"|"step"|"spend"|"spendPp"} action
- * @param {{size?: number, index?: number}} [input]
+ * @param {"add"|"step"|"spend"|"spendPp"|"scene"} action
+ * @param {{size?: number, index?: number, effect?: string, selected?: number[]}} [input]
  * @returns {Promise<{ok: boolean, code?: string, value?: object}>}
  */
-export async function changeDoomPool(action, { size, index } = {}) {
-  if ( !game.user.isGM ) return { ok: false, code: "GM_REQUIRED" };
+export async function changeDoomPool(action, input = {}) {
+  const gm = game.users.activeGM;
+  if ( !game.user.isGM || !gm ) return { ok: false, code: "GM_REQUIRED" };
+  const request = { ...input, action };
+  if ( action === "step" || action === "spend" ) request.size ??= getDoomPool()[input.index];
+  if ( gm.isSelf ) return handleDoomQuery(request, { user: game.user });
+  try {
+    return await gm.query(DOOM_QUERY, request, { timeout: 15000 });
+  } catch ( error ) {
+    console.error(error);
+    return { ok: false, code: "DOOM_REPLY_LOST" };
+  }
+}
+
+/** The query transport supplies the sender. Recheck the active GM when the queued write begins. */
+function handleDoomQuery(request, { user }) {
+  if ( !user?.isGM ) return { ok: false, code: "GM_REQUIRED" };
+  return queueWorldChange(() => {
+    if ( !game.users.activeGM?.isSelf ) return { ok: false, code: "GM_REQUIRED" };
+    return applyDoomChange(request ?? {});
+  });
+}
+
+async function applyDoomChange({ action, size, effect, selected }) {
   const before = getDoomPool();
+  const index = before.indexOf(size);
   let result;
   let detail;
   if ( action === "add" ) {
@@ -63,11 +88,16 @@ export async function changeDoomPool(action, { size, index } = {}) {
     result = { ok: true, value: spent.value.dice };
     detail = { die: `d${spent.value.spent}` };
   }
+  else if ( action === "scene" ) {
+    result = doomSceneSpend(before, effect, selected);
+    if ( !result.ok ) return result;
+    detail = { die: doomText(selected), effect: game.i18n.localize(`CORTEX.Doom.Effect.${effect}`) };
+  }
   else return { ok: false, code: "INVALID_INPUT" };
   if ( !result.ok ) return result;
   const dice = result.value;
   try {
-    const key = { add: "Added", step: "Stepped", spend: "Spent", spendPp: "SpentPp" }[action];
+    const key = { add: "Added", step: "Stepped", spend: "Spent", spendPp: "SpentPp", scene: "Scene" }[action];
     const text = game.i18n.format(`CORTEX.Doom.Log.${key}`, { ...detail, pool: doomText(dice) });
     const message = {
       content: `<p class="cp-doom-entry">${foundry.utils.escapeHTML(text)}</p>`,

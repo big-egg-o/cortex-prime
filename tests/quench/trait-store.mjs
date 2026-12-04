@@ -13,7 +13,7 @@ import TraitTrackerApp, { knownHolders } from "../../module/apps/trait-tracker-a
 import { addTraitToPool, openPoolBuilder } from "../../module/apps/pool-builder.mjs";
 import { GAME_CONFIG_SETTING, getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
-import { DOOM_POOL_SETTING, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
+import { changeDoomPool, DOOM_POOL_SETTING, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
 import { pcLayoutId } from "../../module/rules/actor-layout.mjs";
 import { poolTraitReport, traitSetById } from "../../module/rules/index.mjs";
 import { postPoolRoll } from "../../module/dice/post-pool-roll.mjs";
@@ -316,14 +316,18 @@ export function registerTraitStoreBatch(quench) {
             messageId: several.id, allocations: [{ hitchIds: ["d1"], target: { kind: "doom" } }], finish: true
           });
           assert.deepEqual(pending, { ok: false, code: "RULING_PENDING" });
-          const result = await sendTraitStoreRequest("activateHitches", {
-            messageId: message.id, allocations: [{ hitchIds: ["d1"], target: { kind: "doom" } }], finish: true
-          });
+          const [result, edit] = await Promise.all([
+            sendTraitStoreRequest("activateHitches", {
+              messageId: message.id, allocations: [{ hitchIds: ["d1"], target: { kind: "doom" } }], finish: true
+            }),
+            changeDoomPool("add", { size: 6 })
+          ]);
           assert.isTrue(result.ok, result.code);
-          assert.deepEqual(getDoomPool(), [10, 10, 10]);
+          assert.isTrue(edit.ok, edit.code);
+          assert.deepEqual(getDoomPool(), [6, 10, 10, 10]);
           assert.equal(message.system.rolled[0].state, "hitch-activated");
           assert.deepEqual(message.system.pp.otherLines.map(l => l.reason), ["HITCH_DOOM"]);
-          assert.lengthOf(game.messages.filter(m => !messages.has(m.id) && m.content.includes("cp-doom-entry")), 1);
+          assert.lengthOf(game.messages.filter(m => !messages.has(m.id) && m.content.includes("cp-doom-entry")), 2);
           await applyCardChange(message, { action: "confirm" });
           assert.isTrue((await settleRollPp(message)).ok);
           assert.equal(pc.system.plotPoints, 1);

@@ -79,3 +79,23 @@ export function doomSpendForPlotPoint(dice) {
   if ( index === -1 ) return fail("NO_DOOM_DIE_FOR_PP");
   return doomSpend(pool, index);
 }
+
+/** Common scene spends (MOD, Handbook p. 32). Tables choose the sizes of the dice. */
+export const DOOM_SCENE_SPENDS = Object.freeze([
+  "asset", "complication", "distinction", "interrupt", "extra", "gmc", "split", "endScene"
+]);
+
+/** Pay for a narrated effect with the selected die sizes. Repeated sizes require distinct dice. */
+export function doomSceneSpend(dice, effect, selected) {
+  if ( !doomPoolWellFormed(dice) ) return fail("INVALID_DOOM_POOL");
+  if ( !DOOM_SCENE_SPENDS.includes(effect) ) return fail("INVALID_INPUT");
+  const count = effect === "endScene" ? 2 : 1;
+  if ( !Array.isArray(selected) || selected.length !== count ) return fail(count === 2 ? "SELECT_TWO_DOOM_DICE" : "SELECT_ONE_DOOM_DIE");
+  const pool = sorted(dice);
+  for ( const size of selected ) {
+    const index = pool.indexOf(size);
+    if ( index < 0 ) return fail("DOOM_DIE_NOT_FOUND");
+    pool.splice(index, 1);
+  }
+  return ok(pool);
+}
