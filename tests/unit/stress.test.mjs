@@ -135,6 +135,18 @@ describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
       .toEqual({ ok: false, code: "STRESS_OFF" });
   });
 
+  it("preserves retired stress types at a scene change and ignores a disabled Stress mod", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const marked = { id: makeId(), defId: typeId, dice: [12], takenOut: true };
+    const retired = { ...marked, id: makeId(), defId: makeId() };
+    const out = apply(system, { [stress.id]: { entries: [marked, retired] } });
+    const back = endStressedOutChanges(config, out).value;
+    expect(back[stress.id].entries[1]).toEqual(retired);
+    expect(endStressedOutChanges(config, apply(out, back)).value).toEqual({});
+    config.mods.stress.enabled = false;
+    expect(endStressedOutChanges(config, out).value).toEqual({});
+  });
+
   it("a restful scene or a new scene ends stressed out; rest steps the d12 down and keeps trauma", () => {
     const { config, stress, trauma, typeId, makeId, system } = harm();
     const traumaEntry = { id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [6] };
