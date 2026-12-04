@@ -650,6 +650,15 @@ export function registerTraitStoreBatch(quench) {
               return selected;
             };
             const button = app.element.querySelector('[data-action="restfulScene"]');
+            const veto = Hooks.on("preUpdateActor", actor => actor.id !== pcs[1].id);
+            try {
+              await app.options.actions.restfulScene.call(app, new PointerEvent("click"), button);
+              assert.deepEqual(pcs.map(pc => pc.system.toObject().traits[set.id].entries[0].dice), [[8], [8], [8]]);
+              assert.deepEqual(copy.actor.system.toObject().traits[set.id].entries[0].dice, [8]);
+              assert.isFalse(button.disabled);
+            } finally {
+              Hooks.off("preUpdateActor", veto);
+            }
             await app.options.actions.restfulScene.call(app, new PointerEvent("click"), button);
             assert.deepEqual(copy.actor.system.toObject().traits[set.id].entries[0].dice, [6]);
             assert.deepEqual(pcs.map(pc => pc.system.toObject().traits[set.id].entries[0].dice), [[6], [6], [8]]);
