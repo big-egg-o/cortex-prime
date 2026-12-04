@@ -432,7 +432,7 @@ function sfxWellFormed(sfx) {
 }
 
 /** The plain fields of a set entry, as entryPlainFieldWellFormed reads them. */
-const ENTRY_PLAIN_FIELDS = Object.freeze(["name", "description", "statement", "sfx", "tags", "sub", "highlights", "highlightsApplied"]);
+const ENTRY_PLAIN_FIELDS = Object.freeze(["name", "description", "statement", "sfx", "tags", "sub", "highlights", "highlightsApplied", "takenOut"]);
 
 /**
  * Whether one plain field of a set entry can be stored (ADR-046 point 4): a name, description or
@@ -444,7 +444,7 @@ const ENTRY_PLAIN_FIELDS = Object.freeze(["name", "description", "statement", "s
  * @returns {boolean}
  */
 function entryPlainFieldWellFormed(field, value) {
-  if ( field === "highlightsApplied" ) return value === undefined || typeof value === "boolean";
+  if ( field === "highlightsApplied" || field === "takenOut" ) return value === undefined || typeof value === "boolean";
   if ( field === "highlights" ) {
     if ( value === undefined ) return true;
     return isPlainObject(value) && isTraitId(value.setId) && Array.isArray(value.traitIds)

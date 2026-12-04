@@ -352,6 +352,12 @@
         "HIGHLIGHTS_UNAVAILABLE": "This distinction cannot apply highlights again.",
         "INVALID_HIGHLIGHTS": "Choose two different traits with a single die or a starting rating from the same other set.",
         "INVALID_STRESS_RATING": "A stress type must have one die or an empty rating. Check the ratings before resting.",
+        "INVALID_STRESS_DIE": "Stress comes from an effect die from d4 to d12.",
+        "STRESS_OFF": "Turn on the Stress mod in the game configuration first.",
+        "NOT_A_STRESS_TYPE": "That stress type isn't on this PC's layout any more.",
+        "OUT_OF_GAME": "This PC's trauma went past d12, so the PC is out of the game.",
+        "NO_MATCHING_TRAUMA": "This stress went past d12, but no Trauma type has the same name. Add a Trauma type with that name, then apply the stress again.",
+        "STRESS_RULING_PENDING": "More stress on a stressed-out PC with trauma is waiting for a rules decision (RQ-069). Adjust the trauma by hand for now.",
         "UNKNOWN_SFX": "That SFX isn't on this character any more."
       }
     },
@@ -362,6 +368,18 @@
       "RestSelected": "Rest selected PCs",
       "RestEmpty": "No PCs have stress to step down.",
       "RestDone": "Applied rest to {count} PCs.",
+      "Stress": {
+        "Take": "Take stress",
+        "TakeType": "Take {type} stress",
+        "EffectDie": "Effect die",
+        "Apply": "Apply stress",
+        "AlreadyOut": "This PC is already stressed out, so the stress changes nothing.",
+        "StressedOut": "Stressed out: this PC takes no further part in the scene.",
+        "OutOfGame": "Out of the game: this PC's trauma went past d12.",
+        "NowStressedOut": "{name} is stressed out of the scene.",
+        "NowOutOfGame": "{name}'s trauma went past d12: out of the game.",
+        "EndStressedOut": "Back for a new scene"
+      },
       "RestConfirm": "Step down every stress type on {name} once for this restful scene? Trauma keeps its rating.",
       "Highlights": {
         "Pair": "Highlighted traits: {traits}",
