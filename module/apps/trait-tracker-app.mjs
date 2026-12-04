@@ -8,7 +8,7 @@
  */
 
 import { previewEnd, trackerGroups } from "../rules/trait-store.mjs";
-import { getGameConfig } from "../config/settings.mjs";
+import { getGameConfig, writeCompleteBatch } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { restStressChanges } from "../rules/stress.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
@@ -230,11 +230,11 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
         operations.push(operation);
       }
       if ( !operations.length ) return;
-      const results = await foundry.documents.modifyBatch(operations);
-      if ( results.length !== operations.length || results.some(r => r?.length !== 1) ) {
-        return ui.notifications.error(i18n.localize("CORTEX.Assets.Errors.WRITE_FAILED"));
-      }
+      if ( !await writeCompleteBatch(operations) ) return ui.notifications.error(i18n.localize("CORTEX.Assets.Errors.WRITE_FAILED"));
       ui.notifications.info(i18n.format("CORTEX.Sheet.RestDone", { count: operations.length }));
+    } catch ( error ) {
+      console.error(error);
+      ui.notifications.error(game.i18n.localize("CORTEX.Assets.Errors.WRITE_FAILED"));
     } finally {
       button.disabled = false;
     }
