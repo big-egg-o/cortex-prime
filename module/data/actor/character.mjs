@@ -101,6 +101,8 @@ function traitEntrySchema() {
       setId: idField(), traitIds: new ArrayField(idField(), { required: true })
     }, { ...OPTIONAL }),
     highlightsApplied: new StrictBooleanField({ ...OPTIONAL }),
+    // (MOD) Stress and Trauma: stressed out of the scene, or out of the game (ADR-061).
+    takenOut: new StrictBooleanField({ ...OPTIONAL }),
     // (MOD) Trait Statements (rule 16): the statement, whether it is challenged and not yet
     // resolved, and the rating from before the first unresolved challenge (RQ-022).
     statement: new StringField({ ...OPTIONAL, blank: true }),
