@@ -26,7 +26,8 @@ Back up the world in Foundry Setup before opening it with this version. In a tes
 **Create Actor → Player character** or **GMC**. **Game Configuration → Layout for all player
 characters** selects the shared PC layout. In **Edit sheet**, a GM can add blocks to a GMC.
 Hiding a block keeps its contents, and adding it again restores them. The PC sheet shows the
-current plot point balance. Selecting dice previews the pool's cost or gain.
+current plot point balance. Selecting dice previews the pool's cost or gain. An unlinked PC token
+keeps its own balance. Its sheet and roll cards charge that copy.
 **Review pool** opens the Pool Builder for the current user.
 
 Existing characters, compendium entries, locations and unlinked tokens retain their classic sheet

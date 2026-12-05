@@ -440,6 +440,7 @@ export const SHUT_DOWN_REASONS = Object.freeze(["manual", STATEMENT_SHUT_DOWN_RE
 
 /**
  * Who pays or receives a roll's plot points (Plot Points P1): a character, or the GM's bank.
+ * actorId is a world PC id or the actor UUID of an unlinked token.
  * @typedef {{kind: "actor", actorId: string} | {kind: "bank"}} AccountRef
  */
 
