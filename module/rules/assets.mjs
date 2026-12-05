@@ -347,21 +347,24 @@ function markUsed(rolled, used) {
  * The GM activates a player's hitches (rules 16 and 17; RQ-045). Each allocation's hitches make one
  * new complication (d6, stepped up once for each further hitch) or step a complication the character
  * already has up once per hitch, past d12 as in rule 25 and RQ-048. Each allocation pays the roller
- * one HITCH_COMPLICATION, which can't pay for the same roll. On a botch there is one allocation
- * using every die, new or existing, and no line. No allocations means the GM declines.
+ * one HITCH_COMPLICATION, which can't pay for the same roll. An allocation to the roll's pushed stress
+ * (Pushing Stress, MOD, p. 40; RQ-071 reading A) makes no complication: its hitches are counted as
+ * `pushedSteps` for the step-up when the choice is finished, and it pays one HITCH_PUSHED_STRESS.
+ * On a botch there is one allocation using every die, and no line. No allocations means the GM
+ * declines.
  *
  * Check order: (1) the input's shape and a side of "player" or "gm", else INVALID_INPUT; (2) side
  * "gm", OPPORTUNITIES_NOT_HITCHES; (3) the complications through checkTemporaryTrait; (4) per
  * allocation in order: EMPTY_ALLOCATION, then per hitch id HITCH_NOT_FOUND, NOT_A_HITCH,
  * HITCH_ALREADY_ACTIVATED, HITCH_REUSED; a new target through checkTemporaryTrait, then
  * DUPLICATE_TRAIT_ID; an existing target TRAIT_NOT_FOUND, NOT_A_COMPLICATION, DUPLICATE_TARGET; a
- * target of another kind INVALID_INPUT; (5) on a botch, more than one allocation or one that
+ * pushed stress target NO_PUSHED_STRESS, DUPLICATE_TARGET; a target of another kind INVALID_INPUT; (5) on a botch, more than one allocation or one that
  * doesn't use every die, BOTCH_ONE_COMPLICATION.
  * @param {{rolled: import("./types.mjs").RolledDie[], side: "player"|"gm", allocations: {hitchIds: string[],
- *   target: {kind: "new", id: string, name: string, holder: TraitHolder} | {kind: "existing", traitId: string}}[],
+ *   target: {kind: "new", id: string, name: string, holder: TraitHolder} | {kind: "existing", traitId: string} | {kind: "pushedStress"}}[],
  *   complications: TemporaryTrait[]}} input
  * @returns {import("./types.mjs").EngineResult<{rolled: import("./types.mjs").RolledDie[],
- *   complications: TemporaryTrait[], changes: TraitChange[], takenOut: string[],
+ *   complications: TemporaryTrait[], changes: TraitChange[], takenOut: string[], pushedSteps: number,
  *   ppLines: import("./types.mjs").PpLine[]}>}
  */
 export function applyHitches(input) {
@@ -375,6 +378,8 @@ export function applyHitches(input) {
   const used = new Set();
   const created = [];
   const affected = [];
+  const paid = [];
+  let pushedSteps = 0;
 
   for ( const allocation of input.allocations ) {
     if ( !isPlainObject(allocation) || !isPlainObject(allocation.target) ) return fail("INVALID_INPUT");
@@ -392,6 +397,7 @@ export function applyHitches(input) {
       affected.push({ trait: checked.value, change: {
         traitId: id, created: true, from: null, to: steps.size, beyondD12: steps.beyondD12, lostSteps: 0
       } });
+      paid.push({ reason: "HITCH_COMPLICATION", label: checked.value.name, sourceId: id });
     }
     else if ( target.kind === "existing" ) {
       const existing = complications.find(c => c.id === target.traitId);
@@ -405,6 +411,15 @@ export function applyHitches(input) {
       affected.push({ trait: existing, change: {
         traitId: existing.id, created: false, from, to: steps.size, beyondD12: steps.beyondD12, lostSteps: 0
       } });
+      paid.push({ reason: "HITCH_COMPLICATION", label: existing.name, sourceId: existing.id });
+    }
+    else if ( target.kind === "pushedStress" ) {
+      // Pushing Stress (MOD, p. 40; RQ-071 reading A): each hitch steps the pushed die once more.
+      const pushed = input.rolled.find(die => die.source?.kind === "pushedStress");
+      if ( !pushed ) return fail("NO_PUSHED_STRESS");
+      if ( pushedSteps > 0 ) return fail("DUPLICATE_TARGET");
+      pushedSteps = n;
+      paid.push({ reason: "HITCH_PUSHED_STRESS", label: pushed.source.label, sourceId: pushed.source.traitId });
     }
     else return fail("INVALID_INPUT");
   }
@@ -421,9 +436,9 @@ export function applyHitches(input) {
     complications: [...complications, ...created],
     changes: affected.map(a => a.change),
     takenOut: affected.filter(a => a.trait.beyondD12).map(a => a.trait.id),
-    ppLines: botch ? [] : affected.map(({ trait }) => ({
-      reason: "HITCH_COMPLICATION", direction: "gain", amount: 1, label: trait.name, sourceId: trait.id,
-      usableThisRoll: false
+    pushedSteps,
+    ppLines: botch ? [] : paid.map(({ reason, label, sourceId }) => ({
+      reason, direction: "gain", amount: 1, label, sourceId, usableThisRoll: false
     }))
   });
 }

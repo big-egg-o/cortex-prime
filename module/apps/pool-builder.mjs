@@ -27,7 +27,8 @@ import { postPoolRoll } from "../dice/post-pool-roll.mjs";
 import { prepareNonstandard } from "../dice/pool-roll-card.mjs";
 import { poolPpPreview, rollPpData } from "../plot-points/roll-pp.mjs";
 import { TEMP_TRAIT_CARD_WARNINGS, poolTraitChoices, usedD4ComplicationIds } from "../rules/trait-store.mjs";
-import { getTraitStore, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest } from "../assets/trait-store.mjs";
+import { PUSHED_STRESS_KIND, pushedStressPoolDie } from "../rules/stress.mjs";
+import { actorFromKey, getTraitStore, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest } from "../assets/trait-store.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -346,7 +347,9 @@ function rollDestination(pool, target) {
   }
   const traits = poolTraits(pool).value ?? [];
   const refs = new Set(traits.map(trait => trait.actorRef));
-  const actor = refs.size === 1 ? findPoolActor(traits[0]) : null;
+  // A pool with no trait dice speaks for the PC whose stress was pushed into it, who pays for it.
+  const pushed = refs.size ? null : pool.find(d => d.source?.kind === PUSHED_STRESS_KIND);
+  const actor = refs.size === 1 ? findPoolActor(traits[0]) : (pushed ? actorFromKey(pushed.source.actorId) : null);
   const speaker = actor ? ChatMessage.getSpeaker({ actor }) : ChatMessage.getSpeaker();
   return { speaker, banner: game.i18n.format("CORTEX.Builder.Standalone", { name: speaker.alias }) };
 }
@@ -546,6 +549,11 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
       Hooks.callAll("cortexPrimePoolDestinationChanged");
     }
     await stepDownChallenges(pool);
+    // Pushed stress is spent with its roll: it steps up afterwards, so it leaves the kept pool.
+    const kept = userPool();
+    if ( kept.some(d => d.source?.kind === PUSHED_STRESS_KIND) ) {
+      await game.user.setFlag(FLAG_SCOPE, FLAG_KEY, kept.filter(d => d.source?.kind !== PUSHED_STRESS_KIND));
+    }
     await finishWithoutHitches(message);
     return message;
   }
@@ -735,8 +743,41 @@ async function finishWithoutHitches(message) {
   if ( !message ) return;
   const bank = message.system.pp?.payer?.kind === "bank";
   if ( !bank && message.system.rolled.some(d => d.hitch) ) return;
-  if ( !usedD4ComplicationIds(message.system.pool, rollerKeyOf(message)).length ) return;
+  const pushed = message.system.rolled.some(d => d.source?.kind === PUSHED_STRESS_KIND);
+  if ( !pushed && !usedD4ComplicationIds(message.system.pool, rollerKeyOf(message)).length ) return;
   notifyTraitStoreResult(await sendTraitStoreRequest("activateHitches", { messageId: message.id, allocations: [], finish: true }));
+}
+
+/**
+ * Pushes one of a PC's stress types into the current user's pool (Pushing Stress, MOD, Handbook
+ * p. 40): its die joins the pool, and the roll's PP lines charge the PC 1 PP for it (PUSH_STRESS).
+ * The stress steps up when the GM finishes the roll's hitches. One pushed die per pool: pushing
+ * another type replaces it. Needs a user who owns the PC.
+ * @param {Actor} actor - the PC, a token's synthetic Actor included
+ * @param {string} setId - the stress set
+ * @param {string} typeId - a fixed set's definition id or an open set's entry id
+ * @param {{beside?: foundry.applications.api.ApplicationV2, open?: boolean}} [options]
+ * @returns {Promise<boolean>} whether the die is in the pool afterwards
+ */
+export async function pushStressToPool(actor, setId, typeId, { beside, open = true } = {}) {
+  if ( !actor.isOwner || actor.compendium?.locked ) return refusePoolTrait("PUSH_NEEDS_OWNER");
+  let config;
+  try {
+    config = getGameConfig();
+  }
+  catch( err ) {
+    console.error(err);
+    return refusePoolTrait("INVALID_GAME_CONFIG");
+  }
+  const die = pushedStressPoolDie(config, actor.system.toObject(), { setId, typeId }, actor.uuid);
+  if ( !die.ok ) return refusePoolTrait(die.code);
+  await changePool(pool => {
+    const kept = pool.filter(d => d.source?.kind !== PUSHED_STRESS_KIND);
+    return appendToPool(kept, [{ size: die.value.size, source: die.value.source }]).value;
+  });
+  if ( open ) await openPoolBuilder({ beside });
+  else if ( instance?.rendered ) await instance.render();
+  return true;
 }
 
 /** Use the same roll path and addressed request even while the builder window is closed. */

@@ -24,6 +24,7 @@ export const PP_REASONS = Object.freeze({
   D4_COMPLICATION: "gain",
   SFX_GAIN: "gain",
   HITCH_COMPLICATION: "gain",
+  HITCH_PUSHED_STRESS: "gain",
   GIVE_IN: "gain",
   AWARD: "gain",
   SESSION_START: "gain",
@@ -31,6 +32,7 @@ export const PP_REASONS = Object.freeze({
   EXTRA_RESULT: "spend",
   EXTRA_EFFECT_DIE: "spend",
   SFX_SPEND: "spend",
+  PUSH_STRESS: "spend",
   STAY_IN: "spend",
   GM_ADJUST: "adjust",
   ...AC_PP_REASONS
@@ -39,7 +41,7 @@ export const PP_REASONS = Object.freeze({
 /** The reasons a roll's lines may carry: the pool, the roll card, and gains other specs add (P10). */
 export const ROLL_REASONS = Object.freeze([
   "HINDER", "D4_COMPLICATION", "SFX_GAIN", "HITCH_COMPLICATION", "EXTRA_TRAIT", "EXTRA_RESULT", "EXTRA_EFFECT_DIE",
-  "SFX_SPEND"
+  "SFX_SPEND", "PUSH_STRESS", "HITCH_PUSHED_STRESS"
 ]);
 
 /** How a character who would be taken out can stay in: their own PP, or the bank for a GMC (RQ-042). */
@@ -236,7 +238,9 @@ function gainOf(entry) {
  * such line, but the warning BANK_SPEND_NOT_LISTED in its place, since a GMC's extra trait has no
  * bank price (RQ-043). Then, in pool order, a usable HINDER gain for each entry that gains a PP,
  * and a usable D4_COMPLICATION gain for each d4 complication the roller holds (RQ-039, RQ-040).
- * Any other d4 complication earns nothing and warns D4_COMPLICATION_NOT_OWN. Unpriced traits
+ * Any other d4 complication earns nothing and warns D4_COMPLICATION_NOT_OWN. A pushed stress die
+ * (Pushing Stress, MOD, p. 40) costs its roller a PUSH_STRESS spend; one that isn't the roller's own
+ * warns PUSHED_STRESS_NOT_OWN, and for the bank it warns BANK_SPEND_NOT_LISTED. Unpriced traits
  * (RQ-030) give no line.
  *
  * Check order: (1) entries is an array of plain objects with a size in DIE_SIZES and a plain
@@ -295,6 +299,13 @@ export function poolPpFacts(input) {
       if ( source.traitId !== undefined ) line.sourceId = source.traitId;
       line.usableThisRoll = true;
       lines.push(line);
+    }
+    if ( source.kind === "pushedStress" ) {
+      // Pushing Stress (MOD, p. 40): the roller's own stress in their own pool, for 1 PP.
+      if ( (rollerActorId === null) || (source.actorId !== rollerActorId) ) warnings.push({ code: "PUSHED_STRESS_NOT_OWN", label: source.label });
+      else if ( payer.kind !== "actor" ) warnings.push({ code: "BANK_SPEND_NOT_LISTED", label: source.label, count: 1 });
+      else lines.push({ reason: "PUSH_STRESS", direction: "spend", amount: 1, label: source.label, sourceId: source.traitId });
+      continue;
     }
     if ( (source.kind !== "complication") || (entry.size !== 4) ) continue;
     if ( (rollerActorId !== null) && (source.actorId === rollerActorId) ) {
