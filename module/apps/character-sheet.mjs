@@ -630,11 +630,12 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       if ( !chosen ) return;
       const change = takeStressChanges(getGameConfig(), this.actor.system.toObject(),
         { setId, typeId, incoming: Number(chosen.incoming) }, () => foundry.utils.randomID());
-      if ( !change.ok ) return this.#refuse(change.code === "RULING_PENDING" ? "STRESS_RULING_PENDING" : change.code);
+      if ( !change.ok ) return this.#refuse(change.code);
       const { traits, outcome } = change.value;
       if ( outcome.unchanged ) return ui.notifications.info(i18n.localize("CORTEX.Sheet.Stress.AlreadyOut"));
       if ( !await this.#writeSystem({ traits }) ) return;
       if ( outcome.outOfGame ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowOutOfGame", { name: this.actor.name }));
+      else if ( outcome.toTrauma ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.ToTrauma", { name: this.actor.name, die: outcome.trauma }));
       else if ( outcome.stressedOut ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowStressedOut", { name: this.actor.name }));
     } finally {
       target.disabled = false;
