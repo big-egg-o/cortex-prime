@@ -278,7 +278,7 @@ export function registerCharacterSheetBatch(quench) {
           assert.deepEqual(storedSystem(actor).traits, stored);
         });
 
-        it("takes stress from an effect die, stresses the PC out with trauma, and brings it back (ST-01 to ST-04)", async () => {
+        it("takes stress from an effect die, stresses the PC out with trauma, and brings it back (ST-01 to ST-05)", async () => {
           let config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", newId);
           config = addHarmTrack(config, "trauma", "Fatigue", newId);
           const [stress, trauma] = config.traitSets.slice(-2);
@@ -304,13 +304,16 @@ export function registerCharacterSheetBatch(quench) {
             assert.deepEqual(storedSystem(actor).traits[stress.id].entries[0].dice, [12]);
             assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
             await take(4);
+            assert.deepEqual(storedSystem(actor).traits[trauma.id].entries.map(e => e.dice), [[6]]);
+            // RQ-069 A: while stressed out, a larger effect die replaces the smaller trauma.
+            await take(10);
           } finally {
             dialog.input = original;
           }
           const stored = storedSystem(actor).traits;
           assert.deepEqual(stored[stress.id].entries[0].dice, [12]);
           assert.isTrue(stored[stress.id].entries[0].takenOut);
-          assert.deepEqual(stored[trauma.id].entries.map(e => e.dice), [[6]]);
+          assert.deepEqual(stored[trauma.id].entries.map(e => e.dice), [[10]]);
           assert.exists(sheet.element.querySelector(".cp-harm-notice"));
           const rendered = nextRender(sheet);
           sheet.element.querySelector('[data-action="endStressedOut"]').click();

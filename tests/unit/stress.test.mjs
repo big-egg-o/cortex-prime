@@ -113,14 +113,53 @@ describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
     expect(takeStressChanges(config, after, { setId: stress.id, typeId, incoming: 4 }, makeId)).toEqual({ ok: false, code: "OUT_OF_GAME" });
   });
 
-  it("more stress on a stressed-out PC changes nothing without Trauma and waits for RQ-069 with it", () => {
+  it("more stress on a stressed-out PC changes nothing until the PC has trauma (p. 40)", () => {
     for ( const traumaOn of [false, true] ) {
       const { config, stress, typeId, makeId, system } = harm({ trauma: traumaOn });
       const out = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12], takenOut: true }] } });
       const result = takeStressChanges(config, out, { setId: stress.id, typeId, incoming: 4 }, makeId);
-      if ( traumaOn ) expect(result).toEqual({ ok: false, code: "RULING_PENDING" });
-      else expect(result.value).toEqual({ traits: {}, outcome: { unchanged: true, stressedOut: true } });
+      expect(result.value).toEqual({ traits: {}, outcome: { unchanged: true, stressedOut: true } });
     }
+  });
+
+  it("more stress on a stressed-out PC with trauma follows the stress rule on that trauma (RQ-069 A)", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const out = traumaDie => apply(system, {
+      [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12], takenOut: true }] },
+      [trauma.id]: { entries: [{ id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [traumaDie], tags: ["keep"] }] }
+    });
+    const hit = (traumaDie, incoming) => takeStressChanges(config, out(traumaDie), { setId: stress.id, typeId, incoming }, makeId);
+    // Equal or larger trauma steps up once; a smaller trauma becomes the incoming die.
+    expect(hit(6, 4).value.outcome).toEqual({ stress: null, stressedOut: true, toTrauma: true, trauma: 8, outOfGame: false });
+    expect(hit(6, 6).value.outcome.trauma).toBe(8);
+    expect(hit(6, 10).value.outcome.trauma).toBe(10);
+    const result = hit(8, 4);
+    expect(result.value.traits[stress.id]).toBeUndefined();
+    expect(result.value.traits[trauma.id].entries[0]).toMatchObject({ dice: [10], tags: ["keep"] });
+    expect(result.value.traits[trauma.id].entries[0].takenOut).toBeUndefined();
+    const gone = hit(12, 4);
+    expect(gone.value.outcome).toMatchObject({ trauma: 12, outOfGame: true });
+    expect(harmStatus(config, apply(out(12), gone.value.traits))).toEqual({ stressedOut: true, outOfGame: true });
+  });
+
+  it("stress of another type on a stressed-out PC goes to the trauma of that type (RQ-069 A)", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const injury = { ...stress.traits[0], id: makeId(), name: "Injury" };
+    stress.traits.push(injury);
+    const out = apply(system, {
+      [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12], takenOut: true }] },
+      [trauma.id]: { entries: [{ id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [6] }] }
+    });
+    expect(takeStressChanges(config, out, { setId: stress.id, typeId: injury.id, incoming: 8 }, makeId))
+      .toEqual({ ok: false, code: "NO_MATCHING_TRAUMA" });
+    const wound = { ...trauma.traits[0], id: makeId(), name: " injury " };
+    trauma.traits.push(wound);
+    const result = takeStressChanges(config, out, { setId: stress.id, typeId: injury.id, incoming: 8 }, makeId);
+    expect(result.value.outcome).toMatchObject({ toTrauma: true, trauma: 8, outOfGame: false });
+    const entries = result.value.traits[trauma.id].entries;
+    expect(entries).toHaveLength(2);
+    expect(entries[0].dice).toEqual([6]);
+    expect(entries[1]).toMatchObject({ defId: wound.id, name: " injury ", dice: [8] });
   });
 
   it("refuses a stress past d12 when no trauma type has the same name, and stays off with the switch", () => {

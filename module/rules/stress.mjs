@@ -34,6 +34,38 @@ function trackDie(entry) {
   return dice[0];
 }
 
+/** Whether any visible trauma type on the PC has a die (p. 41: the PC "has taken trauma"). */
+function hasTrauma(config, system) {
+  return trackSets(config, system, "trauma").some(set =>
+    (system.traits[set.id]?.entries ?? []).some(entry => entry.dice?.length && visibleEntry(set, entry)));
+}
+
+/**
+ * The trauma type paired with a stress type name (ADR-061): the first visible Trauma set with that
+ * name. In a fixed set the type may have no stored entry yet.
+ * @returns {{set: object, stored: object[], def: object|null, entry: object|undefined}|null}
+ */
+function traumaOfType(config, system, name) {
+  for ( const set of trackSets(config, system, "trauma") ) {
+    const own = system.traits[set.id]?.entries ?? [];
+    if ( set.list === "fixed" ) {
+      const def = set.traits.find(d => d.name.trim().toLocaleLowerCase() === name);
+      if ( def ) return { set, stored: own, def, entry: own.find(e => e.defId === def.id) };
+    } else {
+      const entry = own.find(e => typeName(set, e) === name);
+      if ( entry ) return { set, stored: own, def: null, entry };
+    }
+  }
+  return null;
+}
+
+/** The track's entries with the found type set to a new die, marked taken out past d12. */
+function patchTrack({ stored, def, entry }, { die, pastD12 }, makeId) {
+  const patch = { dice: [die], ...(pastD12 ? { takenOut: true } : {}) };
+  return entry ? stored.map(e => e === entry ? { ...e, ...patch } : e)
+    : [...stored, { id: makeId(), defId: def.id, name: def.name, dice: [], ...patch }];
+}
+
 /**
  * Stress of one type after an effect die hits it (Handbook p. 39). No stress, or a smaller die,
  * becomes the incoming die; an equal or larger die steps up once. Past d12 the character is
@@ -81,8 +113,8 @@ export function harmStatus(config, system) {
 /**
  * Partial actor update for stress taken from an effect die (Handbook pp. 39–41). The type is a
  * definition id in a fixed set or an entry id in an open set. A stressed-out PC already counts as
- * d12 for more stress, so without Trauma nothing changes; with Trauma, where that stress goes is
- * RQ-069 and is refused until decided.
+ * d12 for more stress (p. 40), so without trauma nothing changes. Once the PC has trauma, more stress
+ * goes to the trauma of the same type and follows the stress rule there (p. 41; RQ-069 size A, type A).
  * @param {import("./types.mjs").GameConfig} config
  * @param {object} system - the PC's system data
  * @param {{setId: string, typeId: string, incoming: number}} hit
@@ -104,8 +136,17 @@ export function takeStressChanges(config, system, { setId, typeId, incoming }, m
   const status = harmStatus(config, system);
   if ( status.outOfGame ) return fail("OUT_OF_GAME");
   if ( status.stressedOut ) {
-    if ( trauma ) return fail("RULING_PENDING");
-    return ok({ traits: {}, outcome: { unchanged: true, stressedOut: true } });
+    if ( !trauma || !hasTrauma(config, system) ) return ok({ traits: {}, outcome: { unchanged: true, stressedOut: true } });
+    const found = traumaOfType(config, system, typeName(set, entry ?? { defId: def.id }));
+    if ( !found ) return fail("NO_MATCHING_TRAUMA");
+    const before = trackDie(found.entry);
+    if ( before === undefined ) return fail("INVALID_STRESS_RATING");
+    const next = stressAfterHit(before, incoming);
+    if ( !next.ok ) return next;
+    return ok({
+      traits: { [found.set.id]: { entries: patchTrack(found, next.value, makeId) } },
+      outcome: { stress: null, stressedOut: true, toTrauma: true, trauma: next.value.die, outOfGame: next.value.pastD12 }
+    });
   }
 
   const current = trackDie(entry);
@@ -120,25 +161,14 @@ export function takeStressChanges(config, system, { setId, typeId, incoming }, m
   if ( !hit.value.pastD12 || !trauma ) return ok({ traits, outcome });
 
   // Trauma of the same type (p. 41), paired by name (ADR-061).
-  const name = typeName(set, entry ?? { defId: def.id });
-  for ( const target of trackSets(config, system, "trauma") ) {
-    const own = system.traits[target.id]?.entries ?? [];
-    const fixedTarget = target.list === "fixed";
-    const tDef = fixedTarget ? target.traits.find(d => d.name.trim().toLocaleLowerCase() === name) : null;
-    const tEntry = fixedTarget ? own.find(e => e.defId === tDef?.id)
-      : own.find(e => typeName(target, e) === name);
-    if ( fixedTarget && !tDef ) continue;
-    if ( !fixedTarget && !tEntry ) continue;
-    const before = trackDie(tEntry);
-    if ( before === undefined ) return fail("INVALID_STRESS_RATING");
-    const next = traumaAfterStressOut(before);
-    if ( !next.ok ) return next;
-    const tPatch = { dice: [next.value.die], ...(next.value.pastD12 ? { takenOut: true } : {}) };
-    traits[target.id] = { entries: tEntry ? own.map(e => e === tEntry ? { ...e, ...tPatch } : e)
-      : [...own, { id: makeId(), defId: tDef.id, name: tDef.name, dice: [], ...tPatch }] };
-    return ok({ traits, outcome: { ...outcome, trauma: next.value.die, outOfGame: next.value.pastD12 } });
-  }
-  return fail("NO_MATCHING_TRAUMA");
+  const found = traumaOfType(config, system, typeName(set, entry ?? { defId: def.id }));
+  if ( !found ) return fail("NO_MATCHING_TRAUMA");
+  const before = trackDie(found.entry);
+  if ( before === undefined ) return fail("INVALID_STRESS_RATING");
+  const next = traumaAfterStressOut(before);
+  if ( !next.ok ) return next;
+  traits[found.set.id] = { entries: patchTrack(found, next.value, makeId) };
+  return ok({ traits, outcome: { ...outcome, trauma: next.value.die, outOfGame: next.value.pastD12 } });
 }
 
 /** Partial actor update that brings a stressed-out PC back for a new scene; ratings are kept. */
