@@ -10,7 +10,7 @@
 
 import { contestConsequence, contestPpOptions, testResult, testStayInOption } from "../rules/index.mjs";
 import { sideActor } from "../contest/records.mjs";
-import { changePlotPoints, holdsPlotPoints, readAccount } from "./accounts.mjs";
+import { changePlotPoints, holdsPlotPoints, pcAccount, readAccount } from "./accounts.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
@@ -43,7 +43,7 @@ export function bankSides(sides) {
 function accountOf(target, sides) {
   if ( target.kind === "bank" ) return { kind: "bank" };
   const actor = sideActor(sides.find(side => side.key === target.side));
-  return holdsPlotPoints(actor) ? { kind: "actor", actorId: actor.id } : null;
+  return pcAccount(actor);
 }
 
 /**
