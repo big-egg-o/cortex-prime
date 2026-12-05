@@ -42,6 +42,25 @@ export function holdsPlotPoints(actor) {
   return actor?.type === "pc";
 }
 
+/** World and linked PCs use their existing ids. An unlinked token has its own balance. */
+export function pcAccount(actor) {
+  return holdsPlotPoints(actor) ? { kind: "actor", actorId: actor.isToken ? actor.uuid : actor.id } : null;
+}
+
+/** Resolve an unsettled legacy roll that stored only its token's base actor id. */
+export function rollAccount(message) {
+  const payer = message.system.pp?.payer;
+  if ( !payer ) return null;
+  if ( payer.kind === "bank" ) return { kind: "bank" };
+  if ( payer.kind !== "actor" || !payer.actorId ) return null;
+  const speaker = message.speaker;
+  if ( !message.system.pp.settled && speaker?.token && speaker.actor === payer.actorId ) {
+    const actor = game.scenes.get(speaker.scene)?.tokens.get(speaker.token)?.actor;
+    if ( actor?.isToken && actor.id === payer.actorId ) return pcAccount(actor);
+  }
+  return { kind: "actor", actorId: payer.actorId };
+}
+
 /**
  * The account a roll by this actor pays from (P1): its own when it holds PP, the bank for any other
  * actor or for a GM rolling with no actor, none for a player rolling with no actor.
@@ -49,7 +68,7 @@ export function holdsPlotPoints(actor) {
  * @returns {import("../rules/types.mjs").AccountRef|null}
  */
 export function payerFor(actor) {
-  if ( holdsPlotPoints(actor) ) return { kind: "actor", actorId: actor.id };
+  if ( holdsPlotPoints(actor) ) return pcAccount(actor);
   if ( actor || game.user.isGM ) return { kind: "bank" };
   return null;
 }
@@ -61,7 +80,16 @@ export function payerFor(actor) {
  */
 export function readAccount(account) {
   if ( account?.kind === "bank" ) return { balance: getBank(), actor: null };
-  const actor = (account?.kind === "actor") ? game.actors.get(account.actorId) : null;
+  if ( account?.kind !== "actor" || typeof account.actorId !== "string" ) return null;
+  let actor;
+  if ( account.actorId.startsWith("Scene.") ) {
+    try {
+      actor = fromUuidSync(account.actorId);
+    } catch {
+      return null;
+    }
+    if ( !actor?.isToken || actor.uuid !== account.actorId ) return null;
+  } else actor = game.actors.get(account.actorId);
   if ( !holdsPlotPoints(actor) ) return null;
   return { balance: actor.system.plotPoints, actor };
 }
@@ -108,8 +136,11 @@ export async function changePlotPoints({ account, delta, reason, label = "", mes
  * @returns {object} a Foundry batch operation
  */
 export function balanceOperation(read, balance) {
-  if ( read.actor ) return { action: "update", documentName: "Actor", updates: [{ _id: read.actor.id, "system.plotPoints": balance }] };
-  return settingOperation(BANK_SETTING, balance);
+  if ( !read.actor ) return settingOperation(BANK_SETTING, balance);
+  const actor = read.actor;
+  const operation = { action: "update", documentName: "Actor", updates: [{ _id: actor.id, "system.plotPoints": balance }] };
+  if ( actor.isToken ) operation.parent = actor.token;
+  return operation;
 }
 
 /**
@@ -138,7 +169,7 @@ export function lineText(line) {
  */
 export function ledgerEntryData({ account, actor, delta, balance, reason, label = "", messageRef = null, lines = [] }) {
   const i18n = game.i18n;
-  const name = actor?.name ?? i18n.localize("CORTEX.PlotPoints.Bank");
+  const name = actor?.token?.name ?? actor?.name ?? i18n.localize("CORTEX.PlotPoints.Bank");
   const reasonText = i18n.localize(`CORTEX.PlotPoints.Reasons.${reason}`);
   const text = i18n.format("CORTEX.PlotPoints.Entry", {
     name, delta: (delta > 0) ? `+${delta}` : String(delta), reason: label ? `${reasonText}: ${label}` : reasonText, balance
@@ -151,7 +182,7 @@ export function ledgerEntryData({ account, actor, delta, balance, reason, label 
     content,
     speaker: actor ? ChatMessage.implementation.getSpeaker({ actor }) : { alias: name },
     system: {
-      account: { kind: account.kind, actorId: actor?.id ?? null, name },
+      account: { kind: account.kind, actorId: pcAccount(actor)?.actorId ?? null, name },
       delta, balance, reason, label, messageRef, adjustment, lines
     }
   };
