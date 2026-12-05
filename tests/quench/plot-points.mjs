@@ -107,6 +107,15 @@ export function registerPlotPointsBatch(quench) {
       describe("changePlotPoints", () => {
         it("PP-06 an award of 1 to a PC holding 2 gives 3 and posts one ledger entry", async () => {
           const pc = await createPc(2, "award");
+          const hook = Hooks.on("preCreateChatMessage", message => message.type !== "plotPoints");
+          try {
+            const refused = await changePlotPoints({ account: { kind: "actor", actorId: pc.id }, delta: 1, reason: "AWARD" });
+            assert.deepEqual(refused, { ok: false, code: "WRITE_FAILED" });
+            assert.equal(pc.system.plotPoints, 2);
+            assert.isEmpty(ledgerSince(before_));
+          } finally {
+            Hooks.off("preCreateChatMessage", hook);
+          }
           const result = await changePlotPoints({ account: { kind: "actor", actorId: pc.id }, delta: 1, reason: "AWARD" });
           assert.deepEqual(result, { ok: true, value: { balance: 3 } });
           assert.equal(pc.system.plotPoints, 3);
@@ -136,6 +145,40 @@ export function registerPlotPointsBatch(quench) {
           const [entry] = ledgerSince(before_);
           assert.equal(entry.system.account.kind, "bank");
           assert.isTrue(entry.system.adjustment);
+        });
+
+        it("charges the selected unlinked PC, keeps its ledger identity, and refuses a deleted payer", async () => {
+          const base = await createPc(3, "token account");
+          const scene = await getDocumentClass("Scene").create({ name: "[Quench PP] token accounts" });
+          try {
+            const token = await base.getTokenDocument({ actorLink: false });
+            const [selected, other] = await scene.createEmbeddedDocuments("Token", [token.toObject(), token.toObject()]);
+            const payer = payerFor(selected.actor);
+            assert.notDeepEqual(payer, payerFor(other.actor));
+            const change = await changePlotPoints({ account: payer, delta: 1, reason: "AWARD" });
+            assert.isTrue(change.ok, change.code);
+            assert.equal(selected.actor.system.plotPoints, 4);
+            assert.equal(base.system.plotPoints, 3);
+            assert.equal(other.actor.system.plotPoints, 3);
+            const message = await postRoll({ payer });
+            await confirmWithExtraResult(message);
+            const settled = await settleRollPp(message);
+            assert.isTrue(settled.ok, settled.code);
+            assert.equal(selected.actor.system.plotPoints, 3);
+            assert.deepEqual(ledgerSince(before_).map(m => m.system.account.actorId), [selected.actor.uuid, selected.actor.uuid]);
+            const legacy = await postRoll({ payer: { kind: "actor", actorId: base.id } });
+            await legacy.update({ speaker: { scene: scene.id, token: selected.id, actor: base.id } });
+            await confirmWithExtraResult(legacy);
+            assert.isTrue((await settleRollPp(legacy)).ok);
+            assert.equal(legacy.system.pp.payer.actorId, selected.actor.uuid);
+            assert.equal(selected.actor.system.plotPoints, 2);
+            await selected.delete();
+            assert.deepEqual(await changePlotPoints({ account: payer, delta: -1, reason: "GM_ADJUST" }), { ok: false, code: "PP_NO_ACCOUNT" });
+            assert.equal(base.system.plotPoints, 3);
+            assert.equal(other.actor.system.plotPoints, 3);
+          } finally {
+            await scene.delete();
+          }
         });
 
         it("a GMC holds no plot points of its own: PP_NO_ACCOUNT", async () => {
@@ -262,6 +305,16 @@ export function registerPlotPointsBatch(quench) {
           await confirmWithExtraResult(message);
           assert.isTrue(preparePoolRollCardContext(message).pp.canSettle);
 
+          const hook = Hooks.on("preCreateChatMessage", entry => entry.type !== "plotPoints");
+          try {
+            assert.deepEqual(await settleRollPp(message), { ok: false, code: "WRITE_FAILED" });
+            assert.equal(pc.system.plotPoints, 2);
+            assert.isFalse(message.system.pp.settled);
+            assert.isNull(message.system.pp.ledgerId);
+            assert.isEmpty(ledgerSince(before_));
+          } finally {
+            Hooks.off("preCreateChatMessage", hook);
+          }
           const result = await settleRollPp(message);
           assert.isTrue(result.ok);
           assert.equal(pc.system.plotPoints, 1);
@@ -423,6 +476,27 @@ export function registerPlotPointsBatch(quench) {
           assert.deepEqual(await act(message, "use-against-loser", { effectIds: ["e1"] }), { ok: false, code: "PP_STAYED_IN" });
           assert.deepEqual(await act(message, "stay-in"), { ok: false, code: "PP_ALREADY_SETTLED" });
           assert.isNull(prepareContestCardContext(message).pp.offer);
+        });
+
+        it("a removed contest token cannot transfer its stay-in cost to the bank", async () => {
+          const base = await createPc(1, "removed contest token");
+          const scene = await getDocumentClass("Scene").create({ name: "[Quench PP] contest token" });
+          try {
+            const token = await base.getTokenDocument({ actorLink: false });
+            const [copy] = await scene.createEmbeddedDocuments("Token", [token.toObject()]);
+            const message = await contest(copy.actor, { pcInitiates: false });
+            await takenOut(message);
+            await ok(message, "use-against-loser", { effectIds: ["e1"] });
+            await game.settings.set(SYSTEM_ID, BANK_SETTING, 2);
+            await copy.delete();
+            assert.deepEqual(await act(message, "stay-in"), { ok: false, code: "PP_NO_ACCOUNT" });
+            assert.equal(getBank(), 2);
+            assert.equal(base.system.plotPoints, 1);
+            assert.isNull(contestPpRecord(message).stayIn);
+            assert.isEmpty(ledgerSince(before_));
+          } finally {
+            await scene.delete();
+          }
         });
 
         it("PP-E06 a PC holding 0 can't stay in; nothing is written", async () => {

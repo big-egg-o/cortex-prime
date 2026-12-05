@@ -31,6 +31,7 @@
     {{/each}}
   </div>
   <div class="cp-tracker-end">
+    {{#if canRest}}<button type="button" data-action="restfulScene">{{localize "CORTEX.Sheet.RestfulScene"}}</button>{{/if}}
     <button type="button" data-action="endScene"><i class="fa-solid fa-flag-checkered" inert></i> {{ localize "CORTEX.Assets.EndScene" }}</button>
     <button type="button" data-action="endSession"><i class="fa-solid fa-moon" inert></i> {{ localize "CORTEX.Assets.EndSession" }}</button>
   </div>

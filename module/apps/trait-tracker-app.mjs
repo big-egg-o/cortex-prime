@@ -8,6 +8,9 @@
  */
 
 import { previewEnd, trackerGroups } from "../rules/trait-store.mjs";
+import { getGameConfig, writeCompleteBatch } from "../config/world-settings.mjs";
+import { modEnabled } from "../rules/mods.mjs";
+import { restStressChanges } from "../rules/stress.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 import { holdsPlotPoints } from "../plot-points/accounts.mjs";
 import {
@@ -95,6 +98,7 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
       assign: (_e, t) => TraitTrackerApp.#assign(t.dataset.traitId),
       addComplication: () => TraitTrackerApp.#add("complication"),
       addAsset: () => TraitTrackerApp.#add("asset"),
+      restfulScene: TraitTrackerApp.#restfulScene,
       endScene: () => TraitTrackerApp.#end("scene"),
       endSession: () => TraitTrackerApp.#end("session")
     }
@@ -116,7 +120,7 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
       { title: i18n.localize("CORTEX.Assets.Unassigned"), traits: g.unassigned },
       { title: i18n.localize("CORTEX.Assets.Orphaned"), traits: g.orphaned }
     ].filter(s => s.traits.length).map(s => ({ title: s.title, traits: s.traits.map(traitView) }));
-    return Object.assign(context, { sections });
+    return Object.assign(context, { sections, canRest: game.user.isGM && modEnabled(getGameConfig(), "stress") });
   }
 
   /** Sends one action and shows a refusal. */
@@ -186,6 +190,54 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
     if ( !asset ) return TraitTrackerApp.#send("addComplication", { ...base, size: Number(data.size) });
     if ( data.bought ) return TraitTrackerApp.#send("buyAsset", base);
     return TraitTrackerApp.#send("addAsset", { ...base, size: Number(data.size), keepForSession: Boolean(data.keep) });
+  }
+
+  /** Apply a restful scene to the participating PCs in one Foundry batch (Handbook p. 40). */
+  static async #restfulScene(_event, button) {
+    if ( !game.user.isGM || button.disabled ) return;
+    button.disabled = true;
+    try {
+      const config = getGameConfig();
+      const choices = [];
+      for ( const holder of knownHolders().filter(h => h.pc) ) {
+        const actor = fromUuidSync(holder.actorKey);
+        const change = restStressChanges(config, actor.system.toObject());
+        if ( change.ok && !Object.keys(change.value).length ) continue;
+        choices.push(holder);
+      }
+      const i18n = game.i18n;
+      if ( !choices.length ) return ui.notifications.info(i18n.localize("CORTEX.Sheet.RestEmpty"));
+      const esc = foundry.utils.escapeHTML;
+      const inputs = choices.map((holder, i) => `<label class="checkbox"><input type="checkbox" name="pc${i}" checked>
+        ${esc(holder.name)}</label>`);
+      const chosen = await DialogV2.input({
+        window: { title: "CORTEX.Sheet.RestfulScene" },
+        content: `<p>${i18n.localize("CORTEX.Sheet.RestParticipants")}</p>${inputs.join("")}`,
+        ok: { label: "CORTEX.Sheet.RestSelected" }
+      });
+      if ( !chosen ) return;
+      const operations = [];
+      const current = getGameConfig();
+      for ( const [i, holder] of choices.entries() ) {
+        if ( !chosen[`pc${i}`] ) continue;
+        const actor = fromUuidSync(holder.actorKey);
+        if ( actor?.type !== "pc" ) continue;
+        const change = restStressChanges(current, actor.system.toObject());
+        if ( !change.ok ) return ui.notifications.warn(i18n.localize(`CORTEX.Character.Errors.${change.code}`));
+        if ( !Object.keys(change.value).length ) continue;
+        const operation = { action: "update", documentName: "Actor", updates: [{ _id: actor.id, system: { traits: change.value } }] };
+        if ( actor.isToken ) operation.parent = actor.token;
+        operations.push(operation);
+      }
+      if ( !operations.length ) return;
+      if ( !await writeCompleteBatch(operations) ) return ui.notifications.error(i18n.localize("CORTEX.Assets.Errors.WRITE_FAILED"));
+      ui.notifications.info(i18n.format("CORTEX.Sheet.RestDone", { count: operations.length }));
+    } catch ( error ) {
+      console.error(error);
+      ui.notifications.error(game.i18n.localize("CORTEX.Assets.Errors.WRITE_FAILED"));
+    } finally {
+      button.disabled = false;
+    }
   }
 
   /** End scene or End session, after a preview of what ends and what stays (PA2). */
