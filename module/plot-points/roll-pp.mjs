@@ -10,7 +10,7 @@
 
 import { poolPpFacts, ppChangeAllowed, ppTotals, rollPpFacts, settleRoll, validateSelection } from "../rules/index.mjs";
 import { writeCompleteBatch } from "../config/world-settings.mjs";
-import { balanceOperation, ledgerEntryData, lineText, payerFor, readAccount } from "./accounts.mjs";
+import { balanceOperation, ledgerEntryData, lineText, payerFor, readAccount, rollAccount } from "./accounts.mjs";
 
 /**
  * The account the lines of a roll with no payer are priced for: a player who rolled with no
@@ -138,7 +138,7 @@ function warningText(warning) {
 function accountView(payer) {
   const read = payer ? readAccount(payer) : null;
   if ( !read ) return null;
-  const name = read.actor?.name ?? game.i18n.localize("CORTEX.PlotPoints.Bank");
+  const name = read.actor?.token?.name ?? read.actor?.name ?? game.i18n.localize("CORTEX.PlotPoints.Bank");
   return { name, balance: (read.actor || game.user.isGM) ? read.balance : null, read };
 }
 
@@ -184,7 +184,7 @@ export function prepareRollPp(message, canEdit) {
   const pp = system.pp;
   const lines = rollLines(system);
   if ( !lines ) return null;
-  const payer = payerRef(pp.payer);
+  const payer = rollAccount(message);
   const editable = canEdit && !pp.settled;
   if ( !lines.all.length && !lines.warnings.length && !(editable && payer) ) return null;
 
@@ -267,7 +267,7 @@ async function settle(message) {
   const system = message.system;
   if ( !message.canUserModify(game.user, "update") ) return { ok: false, code: "PP_NOT_OWNER" };
   if ( system.state !== "resolved" ) return { ok: false, code: "PP_NOT_CONFIRMED" };
-  const payer = payerRef(system.pp.payer);
+  const payer = rollAccount(message);
   const read = payer ? readAccount(payer) : null;
   if ( !read ) return { ok: false, code: "PP_NO_ACCOUNT" };
   // Every roll reason has the same permission (P9): the PC's owner or a GM, and a GM for the bank.
@@ -290,7 +290,7 @@ async function settle(message) {
     const operations = delta ? [balanceOperation(read, balance)] : [];
     operations.push(
       { action: "update", documentName: "ChatMessage",
-        updates: [{ _id: message.id, "system.pp.settled": true, "system.pp.ledgerId": ledger._id }] },
+        updates: [{ _id: message.id, "system.pp.payer": payer, "system.pp.settled": true, "system.pp.ledgerId": ledger._id }] },
       { action: "create", documentName: "ChatMessage", data: [ledger], keepId: true }
     );
     if ( !await writeCompleteBatch(operations) ) return { ok: false, code: "WRITE_FAILED" };

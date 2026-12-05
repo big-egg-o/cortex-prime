@@ -21,7 +21,7 @@
 
 import TraitStoreData, { TRAIT_STORE_SCHEMA_VERSION } from "../data/settings/temporary-traits.mjs";
 import { dispatchTraitStoreRequest, emptyTraitStore, usedD4ComplicationIds } from "../rules/trait-store.mjs";
-import { holdsPlotPoints, ledgerEntryData } from "../plot-points/accounts.mjs";
+import { holdsPlotPoints, ledgerEntryData, readAccount, rollAccount } from "../plot-points/accounts.mjs";
 import { ACT_THROUGH_FLAG, ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitFacts } from "./card-traits.mjs";
 import { TRAIT_SET_MARKS, markedTraitSets } from "../rules/game-config.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
@@ -243,8 +243,8 @@ function readRoll(request, user) {
   const message = (typeof messageId === "string") ? game.messages.get(messageId) : null;
   if ( message?.type !== "poolRoll" ) return null;
   const source = message.system.toObject();
-  const payer = source.pp?.payer ?? null;
-  const payerActor = (payer?.kind === "actor") ? game.actors.get(payer.actorId) : null;
+  const payer = rollAccount(message);
+  const payerActor = payer?.kind === "actor" ? readAccount(payer)?.actor : null;
   return {
     message,
     source,
