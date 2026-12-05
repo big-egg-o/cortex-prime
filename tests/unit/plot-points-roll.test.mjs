@@ -42,7 +42,7 @@ describe("ROLL_REASONS", () => {
   it("lists the reasons a roll's lines may carry, frozen", () => {
     expect(ROLL_REASONS).toEqual([
       "HINDER", "D4_COMPLICATION", "SFX_GAIN", "HITCH_COMPLICATION", "EXTRA_TRAIT", "EXTRA_RESULT", "EXTRA_EFFECT_DIE",
-      "SFX_SPEND"
+      "SFX_SPEND", "PUSH_STRESS", "HITCH_PUSHED_STRESS"
     ]);
     expect(Object.isFrozen(ROLL_REASONS)).toBe(true);
   });
@@ -427,6 +427,29 @@ describe("settleRoll (rules 4, 11 to 14; P4, P5, P10)", () => {
     });
     it("(4) a bad line → INVALID_PP_INPUT", () => {
       expect(settleRoll({ balance: 0, lines: [{}] })).toEqual(refused("INVALID_PP_INPUT"));
+    });
+  });
+});
+
+describe("Pushing Stress (MOD, Handbook p. 40) on the pool's lines", () => {
+  const pushed = (actorId = "pc1") => ({ size: 10, source: { kind: "pushedStress", actorId, traitId: "fatigue000000000", label: "Fatigue" } });
+
+  it("charges the roller 1 PP for their own pushed stress, and settles with the roll", () => {
+    const facts = poolPpFacts({ entries: [pushed()], traitCost: null, rollerActorId: "pc1", payer: PC }).value;
+    expect(facts).toEqual({
+      lines: [{ reason: "PUSH_STRESS", direction: "spend", amount: 1, label: "Fatigue", sourceId: "fatigue000000000" }],
+      warnings: []
+    });
+    expect(settleRoll({ balance: 1, lines: facts.lines }).value).toMatchObject({ balance: 0, spent: 1 });
+    expect(settleRoll({ balance: 0, lines: facts.lines })).toEqual({ ok: false, code: "PP_INSUFFICIENT" });
+  });
+
+  it("charges nothing for someone else's pushed stress or for the bank, and says why", () => {
+    expect(poolPpFacts({ entries: [pushed("pc2")], traitCost: null, rollerActorId: "pc1", payer: PC }).value).toEqual({
+      lines: [], warnings: [{ code: "PUSHED_STRESS_NOT_OWN", label: "Fatigue" }]
+    });
+    expect(poolPpFacts({ entries: [pushed("gmc1")], traitCost: null, rollerActorId: "gmc1", payer: BANK }).value).toEqual({
+      lines: [], warnings: [{ code: "BANK_SPEND_NOT_LISTED", label: "Fatigue", count: 1 }]
     });
   });
 });

@@ -71,7 +71,7 @@ import {
   removeTraitEntry, removeTraitSfx, resolveTraitChallenge, setShutDownChange, setTraitShutDown, sheetTraitChanges,
   sfxFromInputs, sfxRows, storesNoTraits
 } from "./character-sheet-data.mjs";
-import { addTraitToPool, openPoolBuilder, removePoolDie, rollSheetPool, sheetPoolContext } from "./pool-builder.mjs";
+import { addTraitToPool, openPoolBuilder, pushStressToPool, removePoolDie, rollSheetPool, sheetPoolContext } from "./pool-builder.mjs";
 import ActorTraitsApp from "./actor-traits-app.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -101,6 +101,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       removePoolDie(_event, target) { return removePoolDie(target.dataset.dieId); },
       restPc: CharacterSheet.#onRestPc,
       takeStress: CharacterSheet.#onTakeStress,
+      pushStress: CharacterSheet.#onPushStress,
       endStressedOut: CharacterSheet.#onEndStressedOut,
       saveHighlights: CharacterSheet.#onHighlights,
       applyHighlights: CharacterSheet.#onHighlights,
@@ -261,6 +262,9 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     const specialtiesOn = specialtyMode(config) !== null;
     const canHarm = play && this.actor.type === "pc" && game.user.isGM && this.isEditable && modEnabled(config, "stress");
     const harm = this.actor.type === "pc" ? harmStatus(config, system) : { stressedOut: false, outOfGame: false };
+    // Pushing Stress (MOD, p. 40): the PC's owner pushes a stress die into their own pool.
+    const canPush = play && this.actor.type === "pc" && this.actor.isOwner && this.isEditable && modEnabled(config, "stress")
+      && modEnabled(config, "pushingStress") && !harm.stressedOut && !harm.outOfGame;
     const row = trait => ({
       ...trait,
       editable: trait.editable && !play,
@@ -350,6 +354,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
         fallback: fallbackTraits.length ? { die: `d${fallbackTraits[0].fallbackDie}`, traits: fallbackTraits } : null,
         canLoseDice: this.actor.type === "gmc" && set.id === DEFAULT_MOB_SET && set.multiDice,
         canTakeStress: canHarm && definition?.features?.stress === true,
+        canPushStress: canPush && definition?.features?.stress === true,
         wide: definition?.role === "distinctions" || definition?.features?.statements,
         creationGuidance: (showCreationGuidance && i18n.localize(modEnabled(config, "ratingDistinctions")
           ? "CORTEX.Sheet.Design.RatedDistinctions" : "CORTEX.Sheet.Design.CoreDistinctions"))
@@ -640,6 +645,15 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     } finally {
       target.disabled = false;
     }
+  }
+
+  /** The PC's owner pushes one stress type into their own pool for 1 PP (Pushing Stress, MOD, p. 40). */
+  static async #onPushStress(_event, target) {
+    if ( this.actor.type !== "pc" || target.disabled ) return;
+    const setId = CharacterSheet.#setIdOf(target);
+    const typeId = target.closest("[data-pool-trait-id]")?.dataset.poolTraitId;
+    if ( !setId || !typeId ) return;
+    await pushStressToPool(this.actor, setId, typeId, { beside: this, open: false });
   }
 
   /** The GM brings a stressed-out PC back for a new scene; stress keeps its rating. */
