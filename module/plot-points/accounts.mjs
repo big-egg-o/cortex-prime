@@ -86,8 +86,13 @@ export async function changePlotPoints({ account, delta, reason, label = "", mes
   const changed = changeBalance(read.balance, delta);
   if ( !changed.ok ) return changed;
   try {
-    await writeBalance(read, changed.value.balance);
-    await postLedgerEntry({ account, actor: read.actor, delta, balance: changed.value.balance, reason, label, messageRef });
+    const balance = changed.value.balance;
+    const ledger = ledgerEntryData({ account, actor: read.actor, delta, balance, reason, label, messageRef });
+    const written = await writeCompleteBatch([
+      balanceOperation(read, balance),
+      { action: "create", documentName: "ChatMessage", data: [ledger] }
+    ]);
+    if ( !written ) return { ok: false, code: "WRITE_FAILED" };
   }
   catch( err ) {
     console.error(err);
@@ -97,14 +102,14 @@ export async function changePlotPoints({ account, delta, reason, label = "", mes
 }
 
 /**
- * Stores a new balance for an account readAccount found.
+ * Builds the balance update for the same batch as its ledger entry.
  * @param {{actor: Actor|null}} read
  * @param {number} balance
- * @returns {Promise<unknown>}
+ * @returns {object} a Foundry batch operation
  */
-export function writeBalance(read, balance) {
-  if ( read.actor ) return read.actor.update({ "system.plotPoints": balance });
-  return game.settings.set(SYSTEM_ID, BANK_SETTING, balance);
+export function balanceOperation(read, balance) {
+  if ( read.actor ) return { action: "update", documentName: "Actor", updates: [{ _id: read.actor.id, "system.plotPoints": balance }] };
+  return settingOperation(BANK_SETTING, balance);
 }
 
 /**
@@ -119,7 +124,7 @@ export function lineText(line) {
 }
 
 /**
- * Posts one ledger entry (P3).
+ * Builds the chat data for a ledger entry (P3).
  * @param {object} entry
  * @param {import("../rules/types.mjs").AccountRef} entry.account
  * @param {Actor|null} entry.actor
@@ -129,17 +134,7 @@ export function lineText(line) {
  * @param {string} [entry.label]
  * @param {string|null} [entry.messageRef]
  * @param {import("../rules/types.mjs").PpLine[]} [entry.lines] - a settled roll's lines
- * @returns {Promise<ChatMessage>}
- */
-export function postLedgerEntry(entry) {
-  return ChatMessage.implementation.create(ledgerEntryData(entry));
-}
-
-/**
- * The ChatMessage data of one ledger entry (P3), for postLedgerEntry or a batch write that commits
- * the entry with the change it records (ADR-057).
- * @param {object} entry - as postLedgerEntry
- * @returns {object}
+ * @returns {object} data for a ChatMessage create operation
  */
 export function ledgerEntryData({ account, actor, delta, balance, reason, label = "", messageRef = null, lines = [] }) {
   const i18n = game.i18n;
