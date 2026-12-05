@@ -46,21 +46,6 @@ async function cleanUp(keep = new Set()) {
   if ( messages.length ) await ChatMessage.implementation.deleteDocuments(messages);
 }
 
-/**
- * Posts a roll of four d8s with fixed results, three of them a total with one paid extra result
- * when `paid` is set, and the given plot points.
- * @param {object} pp - system.pp, over an empty one
- * @returns {Promise<ChatMessage>}
- */
-function postRoll(pp) {
-  const results = [6, 5, 4, 3];
-  const pool = results.map((_r, i) => ({ id: `d${i + 1}`, size: 8, source: { kind: "custom", label: `Die ${i + 1}` }, origin: "rating" }));
-  return postPoolRoll({
-    pool, results,
-    pp: { payer: null, poolLines: [], poolWarnings: [], sfxLines: [], otherLines: [], settled: false, ledgerId: null, ...pp }
-  });
-}
-
 /** Picks three dice for the total with one paid extra result, and confirms. */
 async function confirmWithExtraResult(message) {
   await message.update({ system: { selection: { totalIds: ["d1", "d2", "d3"], effectDieIds: ["d4"], extraResultsPaid: 1 } } });
@@ -89,6 +74,19 @@ export function registerPlotPointsBatch(quench) {
   quench.registerBatch(
     "cortex-prime.plot-points",
     ({ describe, it, assert, before, after, afterEach }) => {
+      const cards = new Set();
+      async function postRoll(pp) {
+        const results = [6, 5, 4, 3];
+        const pool = results.map((_r, i) => ({
+          id: `d${i + 1}`, size: 8, source: { kind: "custom", label: `Die ${i + 1}` }, origin: "rating"
+        }));
+        const message = await postPoolRoll({
+          pool, results,
+          pp: { payer: null, poolLines: [], poolWarnings: [], sfxLines: [], otherLines: [], settled: false, ledgerId: null, ...pp }
+        });
+        cards.add(message.id);
+        return message;
+      }
       let bank, hadBank;
       let before_;
       before(async () => {
@@ -98,11 +96,9 @@ export function registerPlotPointsBatch(quench) {
         hadBank = Boolean(game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${BANK_SETTING}`));
       });
       afterEach(async () => {
-        const rolls = game.messages.filter(m => (m.type === "poolRoll") && m.system.pool.some(d => d.source.label === "Die 1")
-          && (m.system.pp.payer !== null || m.system.pp.poolLines.length > 0)).map(m => m.id);
-        if ( rolls.length ) await ChatMessage.implementation.deleteDocuments(rolls);
-        const contests = game.messages.filter(m => (m.type === "contest") && m.system.sides.some(side => side.label.startsWith("[Quench PP]")));
-        if ( contests.length ) await ChatMessage.implementation.deleteDocuments(contests.map(m => m.id));
+        const ids = [...cards].filter(id => game.messages.has(id));
+        if ( ids.length ) await ChatMessage.implementation.deleteDocuments(ids);
+        cards.clear();
         await cleanUp(before_);
         if ( hadBank ) await game.settings.set(SYSTEM_ID, BANK_SETTING, bank);
         else await game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${BANK_SETTING}`)?.delete();
@@ -495,7 +491,9 @@ export function registerPlotPointsBatch(quench) {
         async function contest(pc, { pcInitiates = true } = {}) {
           const sides = pcInitiates ? [side("initiator", pc), side("opposition")] : [side("initiator"), side("opposition", pc)];
           const system = initialSystem({ type: "contest", state: createContest().value, startedBy: gm().id, sides }).value;
-          return ChatMessage.implementation.create({ type: "contest", system });
+          const message = await ChatMessage.implementation.create({ type: "contest", system });
+          cards.add(message.id);
+          return message;
         }
 
         /** High stakes, the initiator 15 with a d10, the opposition fails with 12 and a d6: the opposition is taken out. */
@@ -587,6 +585,7 @@ export function registerPlotPointsBatch(quench) {
             sides: [side("roller", pc), side("setter")]
           }, { user: gm() });
           assert.isTrue(started.ok, started.code);
+          cards.add(started.value.messageId);
           const message = game.messages.get(started.value.messageId);
           await ok(message, "set-high-stakes", { highStakes: true });
           await ok(message, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
