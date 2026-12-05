@@ -163,6 +163,11 @@
             <i class="fa-solid {{#if (and @root.play this.ownShutDown)}}fa-rotate-left{{else}}fa-power-off{{/if}}" inert></i>
           </button>
           {{/if}}
+          {{#if (and ../canPushStress this.dice.length)}}
+          <button type="button" class="cp-push-stress" data-action="pushStress"
+            data-tooltip="{{localize "CORTEX.Sheet.Stress.PushType" type=this.label}}"
+            aria-label="{{localize "CORTEX.Sheet.Stress.PushType" type=this.label}}">{{localize "CORTEX.Sheet.Stress.Push"}}</button>
+          {{/if}}
           {{#if ../canTakeStress}}
           <button type="button" class="cp-take-stress" data-action="takeStress"
             data-tooltip="{{localize "CORTEX.Sheet.Stress.TakeType" type=this.label}}"

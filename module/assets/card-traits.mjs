@@ -14,7 +14,9 @@ import { consequenceComplications, effectAssetDice } from "../rules/trait-store.
 import { DIE_SIZES } from "../rules/types.mjs";
 import { contestRecordOf, sideActor } from "../contest/records.mjs";
 import { bankSides, contestPpRecord } from "../plot-points/contest-pp.mjs";
-import { getTraitStore, notifyTraitStoreResult, sendTraitStoreRequest } from "./trait-store.mjs";
+import { actorFromKey, getTraitStore, notifyTraitStoreResult, sendTraitStoreRequest } from "./trait-store.mjs";
+import { getGameConfig } from "../config/settings.mjs";
+import { stressTypes } from "../rules/stress.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const SYSTEM_ID = "cortex-prime";
@@ -176,17 +178,23 @@ export async function openConsequenceDialog(message) {
   if ( !open.length ) return notifyTraitStoreResult({ ok: false, code: "NOTHING_TO_APPLY" });
   const held = facts.holderKey
     ? getTraitStore().traits.filter(t => (t.kind === "complication") && (t.holder.actorId === facts.holderKey)) : [];
+  // Stress (MOD, p. 39; RQ-070 reading C): the GM may give any harm as stress instead, and a
+  // would-be take-out (a stay-in) offers stress first.
+  const holder = facts.holderKey ? actorFromKey(facts.holderKey) : null;
+  const stress = (holder?.type === "pc") ? stressTypes(getGameConfig(), holder.system.toObject()) : [];
+  const stressOptions = stress.map(t => [`stress|${t.setId}|${t.typeId}`,
+    i18n.format("CORTEX.Assets.Consequence.Stress", { name: t.name, die: t.die ? `d${t.die}` : "–" })]);
   const rows = open.map(o => {
     const steps = held.filter(t => t.beyondD12 || (t.dice[0] >= o.size))
       .map(t => [t.id, `${i18n.localize("CORTEX.Assets.StepUp")}: ${t.name} ${dieLabel(t)}`]);
+    const choices = [["new", i18n.localize("CORTEX.Assets.Hitches.New")], ...steps, ...stressOptions];
+    const preferred = (o.cause === "stayIn") && stressOptions.length ? stressOptions[0][0] : "new";
     const cause = i18n.localize(`CORTEX.Assets.Origins.${o.cause}`);
     return `<fieldset><legend>d${o.size} · ${esc(cause)}</legend>
       ${o.required ? "" : `<div class="form-group"><label>${i18n.localize("CORTEX.Assets.Consequence.Give")}</label>
         <div class="form-fields"><input type="checkbox" name="give.${esc(o.key)}" checked></div></div>`}
       <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Target")}</label>
-        <div class="form-fields"><select name="target.${esc(o.key)}">${options([
-          ["new", i18n.localize("CORTEX.Assets.Hitches.New")], ...steps
-        ])}</select></div></div>
+        <div class="form-fields"><select name="target.${esc(o.key)}">${options(choices, preferred)}</select></div></div>
       <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Name")}</label>
         <div class="form-fields"><input type="text" name="name.${esc(o.key)}"></div></div>
     </fieldset>`;
@@ -201,6 +209,11 @@ export async function openConsequenceDialog(message) {
   for ( const o of open ) {
     if ( !o.required && !data[`give.${o.key}`] ) continue;
     const choice = String(data[`target.${o.key}`] ?? "new");
+    if ( choice.startsWith("stress|") ) {
+      const [, setId, typeId] = choice.split("|");
+      items.push({ key: o.key, target: { kind: "stress", setId, typeId } });
+      continue;
+    }
     if ( choice !== "new" ) {
       items.push({ key: o.key, target: { kind: "existing", traitId: choice } });
       continue;
@@ -216,6 +229,11 @@ export async function openConsequenceDialog(message) {
   for ( const id of result.value?.takenOut ?? [] ) {
     const name = store.traits.find(t => t.id === id)?.name ?? id;
     ui.notifications.info(i18n.format("CORTEX.Assets.TakenOut", { name }));
+  }
+  for ( const taken of result.value?.stressTaken ?? [] ) {
+    if ( taken.outOfGame ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowOutOfGame", { name: taken.name }));
+    else if ( taken.toTrauma ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.ToTrauma", { name: taken.name, die: taken.trauma }));
+    else if ( taken.stressedOut ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowStressedOut", { name: taken.name }));
   }
   return true;
 }
