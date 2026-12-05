@@ -480,6 +480,27 @@ export function registerPlotPointsBatch(quench) {
           assert.isNull(prepareContestCardContext(message).pp.offer);
         });
 
+        it("a removed contest token cannot transfer its stay-in cost to the bank", async () => {
+          const base = await createPc(1, "removed contest token");
+          const scene = await getDocumentClass("Scene").create({ name: "[Quench PP] contest token" });
+          try {
+            const token = await base.getTokenDocument({ actorLink: false });
+            const [copy] = await scene.createEmbeddedDocuments("Token", [token.toObject()]);
+            const message = await contest(copy.actor, { pcInitiates: false });
+            await takenOut(message);
+            await ok(message, "use-against-loser", { effectIds: ["e1"] });
+            await game.settings.set(SYSTEM_ID, BANK_SETTING, 2);
+            await copy.delete();
+            assert.deepEqual(await act(message, "stay-in"), { ok: false, code: "PP_NO_ACCOUNT" });
+            assert.equal(getBank(), 2);
+            assert.equal(base.system.plotPoints, 1);
+            assert.isNull(contestPpRecord(message).stayIn);
+            assert.isEmpty(ledgerSince(before_));
+          } finally {
+            await scene.delete();
+          }
+        });
+
         it("PP-E06 a PC holding 0 can't stay in; nothing is written", async () => {
           const pc = await createPc(0, "broke");
           const message = await contest(pc, { pcInitiates: false });
