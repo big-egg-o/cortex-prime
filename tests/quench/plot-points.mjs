@@ -302,6 +302,32 @@ export function registerPlotPointsBatch(quench) {
           }
         });
 
+        it("DM-10: ends a scene with two selected dice and records the narrated effect", async () => {
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: true };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6, 12, 12]);
+          app = await PlotPointsApp.open();
+          for ( const input of app.element.querySelectorAll('input[name="sceneDie"][value="12"]') ) input.checked = true;
+          const select = app.element.querySelector('[name="sceneEffect"]');
+          select.value = "endScene";
+          select.dispatchEvent(new Event("change"));
+          assert.equal(app.element.querySelector(".cp-doom-guidance").textContent, game.i18n.localize("CORTEX.Doom.Guidance.endScene"));
+          await app.render({ force: true });
+          assert.equal(app.element.querySelector('[name="sceneEffect"]').value, "endScene");
+          assert.lengthOf(app.element.querySelectorAll('input[name="sceneDie"]:checked'), 2);
+          assert.equal(app.element.querySelector(".cp-doom-guidance").textContent, game.i18n.localize("CORTEX.Doom.Guidance.endScene"));
+          const button = app.element.querySelector('[data-action="doomScene"]');
+          const count = doomLines().length;
+          await app.options.actions.doomScene.call(app, new PointerEvent("click"), button);
+          assert.deepEqual(getDoomPool(), [6]);
+          assert.lengthOf(doomLines(), count + 1);
+          assert.include(doomLines().at(-1).content, game.i18n.localize("CORTEX.Doom.Effect.endScene"));
+          assert.include(doomLines().at(-1).content, "d12 d12");
+          await app.render({ force: true });
+          assert.lengthOf(app.element.querySelectorAll('input[name="sceneDie"]:checked'), 0);
+        });
+
         it("shows no doom pool with the switch off, then adds, steps and spends dice from the window", async () => {
           const draft = getGameConfig();
           draft.mods.doomPool = { enabled: false };
@@ -569,7 +595,10 @@ export function registerPlotPointsBatch(quench) {
           const text = app.element.textContent;
           assert.include(text, "[Quench PP] overview");
           assert.equal(app.element.querySelector(".cp-pp-bank .cp-pp-balance").textContent.trim(), "4");
-          assert.exists(app.element.querySelector(`[data-action="award"][data-actor-id="${pc.id}"]`));
+          const award = app.element.querySelector(`[data-action="award"][data-actor-id="${pc.id}"]`);
+          assert.equal(award.getAttribute("aria-label"), game.i18n.format("CORTEX.PlotPoints.AwardToPc", { name: pc.name }));
+          assert.notEqual(app.element.querySelector('[data-action="bankGain"]').getAttribute("aria-label"),
+            app.element.querySelector('[data-action="bankSpend"]').getAttribute("aria-label"));
         });
 
         it("the sheet's + button awards 1 PP and records it", async () => {

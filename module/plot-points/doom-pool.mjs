@@ -5,7 +5,7 @@
  * @module plot-points/doom-pool
  */
 
-import { doomAdd, doomPoolWellFormed, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../rules/doom-pool.mjs";
+import { doomAdd, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../rules/doom-pool.mjs";
 import { queueWorldChange, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 
@@ -42,8 +42,8 @@ export function doomText(dice) {
 
 /**
  * Changes the doom pool on the GM's client and posts the change.
- * @param {"add"|"step"|"spend"|"spendPp"} action
- * @param {{size?: number, index?: number}} [input]
+ * @param {"add"|"step"|"spend"|"spendPp"|"scene"} action
+ * @param {{size?: number, index?: number, effect?: string, selected?: number[]}} [input]
  * @returns {Promise<{ok: boolean, code?: string, value?: object}>}
  */
 export async function changeDoomPool(action, input = {}) {
@@ -69,7 +69,7 @@ function handleDoomQuery(request, { user }) {
   });
 }
 
-async function applyDoomChange({ action, size }) {
+async function applyDoomChange({ action, size, effect, selected }) {
   const before = getDoomPool();
   const index = before.indexOf(size);
   let result;
@@ -88,11 +88,16 @@ async function applyDoomChange({ action, size }) {
     result = { ok: true, value: spent.value.dice };
     detail = { die: `d${spent.value.spent}` };
   }
+  else if ( action === "scene" ) {
+    result = doomSceneSpend(before, effect, selected);
+    if ( !result.ok ) return result;
+    detail = { die: doomText(selected), effect: game.i18n.localize(`CORTEX.Doom.Effect.${effect}`) };
+  }
   else return { ok: false, code: "INVALID_INPUT" };
   if ( !result.ok ) return result;
   const dice = result.value;
   try {
-    const key = { add: "Added", step: "Stepped", spend: "Spent", spendPp: "SpentPp" }[action];
+    const key = { add: "Added", step: "Stepped", spend: "Spent", spendPp: "SpentPp", scene: "Scene" }[action];
     const text = game.i18n.format(`CORTEX.Doom.Log.${key}`, { ...detail, pool: doomText(dice) });
     const message = {
       content: `<p class="cp-doom-entry">${foundry.utils.escapeHTML(text)}</p>`,
