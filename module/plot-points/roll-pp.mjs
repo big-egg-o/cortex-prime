@@ -9,7 +9,8 @@
  */
 
 import { poolPpFacts, ppChangeAllowed, ppTotals, rollPpFacts, settleRoll, validateSelection } from "../rules/index.mjs";
-import { lineText, payerFor, postLedgerEntry, readAccount, writeBalance } from "./accounts.mjs";
+import { writeCompleteBatch } from "../config/world-settings.mjs";
+import { balanceOperation, ledgerEntryData, lineText, payerFor, readAccount } from "./accounts.mjs";
 
 /**
  * The account the lines of a roll with no payer are priced for: a player who rolled with no
@@ -244,9 +245,8 @@ const settling = new Set();
 
 /**
  * Settles a confirmed roll's plot points once (P4, P5, P9): every line through settleRoll in one
- * change of the payer's balance, then the card is marked settled and one ledger entry lists the
- * lines. A refusal writes nothing and the card keeps offering Settle. If the card can't be marked
- * settled, the balance is put back.
+ * batch updating the payer, linking the card and recording the ledger. A refused write leaves
+ * the card ready to settle.
  * @param {ChatMessage} message - a poolRoll message
  * @returns {Promise<{ok: true, value: object}|{ok: false, code: string}|null>} null when this card is
  *   already being settled here
@@ -283,29 +283,21 @@ async function settle(message) {
 
   const { balance, delta } = settled.value;
   try {
-    if ( delta !== 0 ) await writeBalance(read, balance);
-  }
-  catch( err ) {
-    console.error(err);
-    return { ok: false, code: "WRITE_FAILED" };
-  }
-  try {
-    await message.update({ "system.pp.settled": true });
-  }
-  catch( err ) {
-    console.error(err);
-    if ( delta !== 0 ) await writeBalance(read, read.balance).catch(console.error);
-    return { ok: false, code: "WRITE_FAILED" };
-  }
-  try {
-    const entry = await postLedgerEntry({
+    const ledger = ledgerEntryData({
       account: payer, actor: read.actor, delta, balance, reason: "ROLL", messageRef: message.id, lines: settled.value.lines
     });
-    if ( entry ) await message.update({ "system.pp.ledgerId": entry.id });
+    ledger._id = foundry.utils.randomID();
+    const operations = delta ? [balanceOperation(read, balance)] : [];
+    operations.push(
+      { action: "update", documentName: "ChatMessage",
+        updates: [{ _id: message.id, "system.pp.settled": true, "system.pp.ledgerId": ledger._id }] },
+      { action: "create", documentName: "ChatMessage", data: [ledger], keepId: true }
+    );
+    if ( !await writeCompleteBatch(operations) ) return { ok: false, code: "WRITE_FAILED" };
   }
   catch( err ) {
-    // The balance and the card agree; only the record is missing, so the settle stands.
     console.error(err);
+    return { ok: false, code: "WRITE_FAILED" };
   }
   return settled;
 }

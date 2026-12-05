@@ -111,6 +111,15 @@ export function registerPlotPointsBatch(quench) {
       describe("changePlotPoints", () => {
         it("PP-06 an award of 1 to a PC holding 2 gives 3 and posts one ledger entry", async () => {
           const pc = await createPc(2, "award");
+          const hook = Hooks.on("preCreateChatMessage", message => message.type !== "plotPoints");
+          try {
+            const refused = await changePlotPoints({ account: { kind: "actor", actorId: pc.id }, delta: 1, reason: "AWARD" });
+            assert.deepEqual(refused, { ok: false, code: "WRITE_FAILED" });
+            assert.equal(pc.system.plotPoints, 2);
+            assert.isEmpty(ledgerSince(before_));
+          } finally {
+            Hooks.off("preCreateChatMessage", hook);
+          }
           const result = await changePlotPoints({ account: { kind: "actor", actorId: pc.id }, delta: 1, reason: "AWARD" });
           assert.deepEqual(result, { ok: true, value: { balance: 3 } });
           assert.equal(pc.system.plotPoints, 3);
@@ -266,6 +275,16 @@ export function registerPlotPointsBatch(quench) {
           await confirmWithExtraResult(message);
           assert.isTrue(preparePoolRollCardContext(message).pp.canSettle);
 
+          const hook = Hooks.on("preCreateChatMessage", entry => entry.type !== "plotPoints");
+          try {
+            assert.deepEqual(await settleRollPp(message), { ok: false, code: "WRITE_FAILED" });
+            assert.equal(pc.system.plotPoints, 2);
+            assert.isFalse(message.system.pp.settled);
+            assert.isNull(message.system.pp.ledgerId);
+            assert.isEmpty(ledgerSince(before_));
+          } finally {
+            Hooks.off("preCreateChatMessage", hook);
+          }
           const result = await settleRollPp(message);
           assert.isTrue(result.ok);
           assert.equal(pc.system.plotPoints, 1);
