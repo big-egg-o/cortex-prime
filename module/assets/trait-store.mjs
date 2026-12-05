@@ -26,7 +26,7 @@ import { ACT_THROUGH_FLAG, ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitFacts 
 import { TRAIT_SET_MARKS, markedTraitSets } from "../rules/game-config.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
 import { getGameConfig, settingOperation } from "../config/world-settings.mjs";
-import { pushStressChanges, stressSetOfType } from "../rules/stress.mjs";
+import { pushStressChanges, stressSetOfType, takeStressChanges } from "../rules/stress.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
@@ -341,6 +341,14 @@ async function processRequest(request, user) {
   const { store: next, payment, removedIds, replayed, warnings, changes, takenOut } = result.value;
   if ( replayed ) return { ok: true, value: { revision: next.revision, removedIds, replayed, warnings } };
   let actorEntries = result.value.actorEntries;
+  let stressTaken = [];
+  if ( result.value.stressHits?.length ) {
+    const taken = stressFromConsequence(result.value.stressHits);
+    if ( !taken.ok ) return taken;
+    for ( const hit of taken.value ) actorDocs[hit.actorKey] ??= hit.actor;
+    actorEntries = [...actorEntries, ...taken.value.flatMap(hit => hit.entries)];
+    stressTaken = taken.value.map(hit => ({ name: hit.actor.name, ...hit.outcome }));
+  }
   let pushedStress = null;
   if ( result.value.roll?.pushedStress ) {
     pushedStress = pushedStressStep(result.value.roll.pushedStress);
@@ -364,7 +372,55 @@ async function processRequest(request, user) {
     return fail("WRITE_FAILED");
   }
   const pushed = pushedStress ? (pushedStress.ok ? { name: pushedStress.value.actor.name, ...pushedStress.value.outcome } : { code: pushedStress.code }) : null;
-  return { ok: true, value: { revision: next.revision, removedIds, replayed: false, payment, warnings, changes, takenOut, pushedStress: pushed } };
+  return { ok: true, value: {
+    revision: next.revision, removedIds, replayed: false, payment, warnings, changes, takenOut, pushedStress: pushed, stressTaken
+  } };
+}
+
+/**
+ * The entries of actor stress and trauma sets a changed track writes: each entry that is new or differs.
+ * @returns {import("../rules/trait-store.mjs").ActorEntryChange[]}
+ */
+function trackEntries(actorKey, system, traits) {
+  const entries = [];
+  for ( const [setId, { entries: list }] of Object.entries(traits) ) {
+    const stored = system.traits?.[setId]?.entries ?? [];
+    for ( const entry of list ) {
+      const before = stored.find(e => e.id === entry.id);
+      if ( before && foundry.utils.objectsEqual(before, entry) ) continue;
+      entries.push({ actorKey, setId, entryId: entry.id, entry });
+    }
+  }
+  return entries;
+}
+
+/**
+ * The stress a card's consequence gives (Stress, MOD, p. 39; RQ-070 reading C), worked out in order
+ * on each PC's data so two hits on one PC add up. Any refusal refuses the whole request.
+ * @param {{actorKey: string, setId: string, typeId: string, incoming: number}[]} hits
+ * @returns {import("../rules/types.mjs").EngineResult<{actor: Actor, actorKey: string, entries: object[], outcome: object}[]>}
+ */
+function stressFromConsequence(hits) {
+  const config = getGameConfig();
+  const systems = new Map();
+  const out = [];
+  for ( const { actorKey, setId, typeId, incoming } of hits ) {
+    const actor = actorFromKey(actorKey);
+    if ( !actor || (actor.type !== "pc") ) return fail("STRESS_NEEDS_PC");
+    if ( !systems.has(actorKey) ) systems.set(actorKey, { before: actor.system.toObject(), now: actor.system.toObject() });
+    const state = systems.get(actorKey);
+    const change = takeStressChanges(config, state.now, { setId, typeId, incoming }, () => foundry.utils.randomID());
+    if ( !change.ok ) return change;
+    state.now = { ...state.now, traits: { ...state.now.traits, ...change.value.traits } };
+    out.push({ actor, actorKey, entries: [], outcome: change.value.outcome });
+  }
+  // One list of changed entries per PC, from its data before and after every hit.
+  for ( const [actorKey, { before, now }] of systems ) {
+    const changed = Object.fromEntries(Object.keys(now.traits).filter(id => now.traits[id] !== before.traits?.[id])
+      .map(id => [id, now.traits[id]]));
+    out.find(hit => hit.actorKey === actorKey).entries = trackEntries(actorKey, before, changed);
+  }
+  return { ok: true, value: out };
 }
 
 /**
@@ -384,16 +440,7 @@ function pushedStressStep({ actorKey, typeId, hitches }) {
   if ( !setId ) return fail("NOT_A_STRESS_TYPE");
   const change = pushStressChanges(config, system, { setId, typeId, hitches }, () => foundry.utils.randomID());
   if ( !change.ok ) return change;
-  const entries = [];
-  for ( const [changedSet, { entries: list }] of Object.entries(change.value.traits) ) {
-    const stored = system.traits?.[changedSet]?.entries ?? [];
-    for ( const entry of list ) {
-      const before = stored.find(e => e.id === entry.id);
-      if ( before && foundry.utils.objectsEqual(before, entry) ) continue;
-      entries.push({ actorKey, setId: changedSet, entryId: entry.id, entry });
-    }
-  }
-  return { ok: true, value: { actor, actorKey, entries, outcome: change.value.outcome } };
+  return { ok: true, value: { actor, actorKey, entries: trackEntries(actorKey, system, change.value.traits), outcome: change.value.outcome } };
 }
 
 /**

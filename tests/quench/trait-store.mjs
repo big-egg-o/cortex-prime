@@ -442,6 +442,39 @@ export function registerTraitStoreBatch(quench) {
           assert.equal(pc.system.plotPoints, 1);
         });
 
+        it("RQ-070 C: the GM gives a failed test's harm as stress of the PC's type, and a missing trauma refuses it all", async () => {
+          const config = getGameConfig();
+          let harm = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID(16));
+          harm = addHarmTrack(harm, "trauma", "Wounds", () => foundry.utils.randomID(16));
+          const stress = harm.traitSets.find(set => set.features.stress);
+          const typeId = stress.traits[0].id;
+          await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, harm);
+          try {
+            const pc = await createActor("pc", "Ana", {
+              plotPoints: 1, traits: { [stress.id]: { entries: [{ id: foundry.utils.randomID(16), defId: typeId, dice: [8] }] } }
+            });
+            const fatigue = () => pc.system.toObject().traits[stress.id].entries[0];
+            const message = await startTest(pc, 12);
+            await act(message, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
+            const item = { key: "failedTest", target: { kind: "stress", setId: stress.id, typeId } };
+            let result = await sendTraitStoreRequest("applyConsequence", { messageId: message.id, items: [item] });
+            assert.isTrue(result.ok, result.code);
+            assert.deepEqual(fatigue().dice, [10], "d8 stress and a d6 hit steps up");
+            assert.deepEqual(message.getFlag(SYSTEM_ID, CONSEQUENCE_FLAG), ["failedTest"]);
+            assert.lengthOf(getTraitStore().traits.filter(t => t.holder.actorId === pc.uuid), 0, "no complication");
+
+            await pc.update({ [`system.traits.${stress.id}.entries`]: [{ ...fatigue(), dice: [12] }] });
+            const second = await startTest(pc, 12);
+            await act(second, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
+            result = await sendTraitStoreRequest("applyConsequence", { messageId: second.id, items: [item] });
+            assert.deepEqual(result, { ok: false, code: "NO_MATCHING_TRAUMA" });
+            assert.deepEqual(fatigue().dice, [12]);
+            assert.notOk(second.getFlag(SYSTEM_ID, CONSEQUENCE_FLAG), "a refusal writes nothing");
+          } finally {
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+          }
+        });
+
         it("AC-31 after a failed test the GM steps up the character's d6 complication instead of a new d6", async () => {
           const pc = await createActor("pc", "Ana", { plotPoints: 1 });
           const exhausted = foundry.utils.randomID(16);

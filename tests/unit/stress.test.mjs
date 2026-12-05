@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import {
-  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressSetOfType, stressAfterHit, takeStressChanges, traumaAfterStressOut
+  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressSetOfType, stressTypes, stressAfterHit, takeStressChanges, traumaAfterStressOut
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -258,5 +258,14 @@ describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
       .toEqual({ ok: false, code: "NO_STRESS_TO_PUSH" });
     expect(stressSetOfType(config, pc, typeId)).toBe(stress.id);
     expect(stressSetOfType(config, pc, "unknown000000000")).toBeNull();
+  });
+
+  it("lists a PC's stress types with their dice for the GM's choice, and none with Stress off", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const pc = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, dice: [6] }] } });
+    expect(stressTypes(config, pc)).toEqual([{ setId: stress.id, typeId, name: "Fatigue", die: 6 }]);
+    expect(stressTypes(config, system)).toEqual([{ setId: stress.id, typeId, name: "Fatigue", die: null }]);
+    config.mods.stress.enabled = false;
+    expect(stressTypes(config, pc)).toEqual([]);
   });
 });
