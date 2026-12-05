@@ -86,6 +86,18 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
     });
   }
 
+  /** Keep a pending scene spend through balance refreshes while the displayed pool still matches. */
+  _preSyncPartState(partId, next, prior, state) {
+    super._preSyncPartState(partId, next, prior, state);
+    const dice = [...next.querySelectorAll('input[name="sceneDie"]')];
+    const previous = [...prior.querySelectorAll('input[name="sceneDie"]')];
+    if ( !dice.length || dice.length !== previous.length || dice.some((die, i) => die.value !== previous[i].value) ) return;
+    for ( const [i, die] of dice.entries() ) die.checked = previous[i].checked;
+    const select = next.querySelector('[name="sceneEffect"]');
+    select.value = prior.querySelector('[name="sceneEffect"]').value;
+    next.querySelector(".cp-doom-guidance").textContent = select.selectedOptions[0].dataset.hint;
+  }
+
   /** Show the suggested die size for the chosen effect beside the selector. */
   async _onRender(context, options) {
     await super._onRender(context, options);
