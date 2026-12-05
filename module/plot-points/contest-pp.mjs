@@ -32,7 +32,11 @@ export function contestPpRecord(message) {
  *   own (P1), a side with no actor included
  */
 export function bankSides(sides) {
-  return sides.filter(side => !holdsPlotPoints(sideActor(side))).map(side => side.key);
+  return sides.filter(side => {
+    if ( !side.actorUuid ) return true;
+    const actor = sideActor(side);
+    return actor && !holdsPlotPoints(actor);
+  }).map(side => side.key);
 }
 
 /**
