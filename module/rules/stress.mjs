@@ -124,13 +124,9 @@ export function harmStatus(config, system) {
 export function takeStressChanges(config, system, { setId, typeId, incoming }, makeId) {
   if ( !modEnabled(config, "stress") ) return fail("STRESS_OFF");
   if ( !DIE_SIZES.includes(incoming) ) return fail("INVALID_STRESS_DIE");
-  const set = trackSets(config, system, "stress").find(s => s.id === setId);
-  if ( !set ) return fail("NOT_A_STRESS_TYPE");
-  const fixed = set.list === "fixed";
-  const def = fixed ? set.traits.find(d => d.id === typeId) : null;
-  const stored = system.traits[set.id]?.entries ?? [];
-  const entry = fixed ? stored.find(e => e.defId === typeId) : stored.find(e => e.id === typeId);
-  if ( (fixed && !def) || (!fixed && !entry) ) return fail("NOT_A_STRESS_TYPE");
+  const type = stressType(config, system, setId, typeId);
+  if ( !type.ok ) return type;
+  const { set, def, entry, stored } = type.value;
 
   const trauma = modEnabled(config, "trauma");
   const status = harmStatus(config, system);
@@ -158,9 +154,16 @@ export function takeStressChanges(config, system, { setId, typeId, incoming }, m
     : [...stored, { id: makeId(), defId: def.id, name: def.name, dice: [], ...patch }];
   const traits = { [set.id]: { entries } };
   const outcome = { stress: hit.value.die, stressedOut: hit.value.pastD12, trauma: null, outOfGame: false };
-  if ( !hit.value.pastD12 || !trauma ) return ok({ traits, outcome });
 
-  // Trauma of the same type (p. 41), paired by name (ADR-061).
+  return withStressOutTrauma(config, system, { set, def, entry }, traits, outcome, makeId);
+}
+
+/**
+ * Add the trauma a stress-out brings (p. 41) to a stress update: d6 of the same type, or one step
+ * up, paired by name (ADR-061). Without the Trauma mod the update is returned as it is.
+ */
+function withStressOutTrauma(config, system, { set, def, entry }, traits, outcome, makeId) {
+  if ( !outcome.stressedOut || !modEnabled(config, "trauma") ) return ok({ traits, outcome });
   const found = traumaOfType(config, system, typeName(set, entry ?? { defId: def.id }));
   if ( !found ) return fail("NO_MATCHING_TRAUMA");
   const before = trackDie(found.entry);
@@ -169,6 +172,59 @@ export function takeStressChanges(config, system, { setId, typeId, incoming }, m
   if ( !next.ok ) return next;
   traits[found.set.id] = { entries: patchTrack(found, next.value, makeId) };
   return ok({ traits, outcome: { ...outcome, trauma: next.value.die, outOfGame: next.value.pastD12 } });
+}
+
+/**
+ * Partial actor update after a roll with pushed stress (Pushing Stress, MOD, Handbook p. 40). The
+ * pushed type steps up once, plus once for each hitch the GM activated against it (RQ-071 reading
+ * A). Past d12 the PC is stressed out with trauma, as for any stress (pp. 40–41).
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {object} system - the PC's system data
+ * @param {{setId: string, typeId: string, hitches?: number}} push - the pushed type and activated hitches
+ * @param {() => string} makeId - id for a new trauma entry
+ * @returns {import("./types.mjs").EngineResult<{traits: object, outcome: object}>}
+ */
+export function pushStressChanges(config, system, { setId, typeId, hitches = 0 }, makeId) {
+  if ( !Number.isInteger(hitches) || hitches < 0 ) return fail("INVALID_PUSH_HITCHES");
+  const check = pushableStress(config, system, { setId, typeId });
+  if ( !check.ok ) return check;
+  const { set, def, entry, stored, die } = check.value;
+  const step = stepDie(die, 1 + hitches);
+  const pastD12 = step.beyond > 0;
+  const patch = { dice: [step.size], ...(pastD12 ? { takenOut: true } : {}) };
+  const traits = { [set.id]: { entries: stored.map(e => e === entry ? { ...e, ...patch } : e) } };
+  const outcome = { stress: step.size, stressedOut: pastD12, trauma: null, outOfGame: false };
+  return withStressOutTrauma(config, system, { set, def, entry }, traits, outcome, makeId);
+}
+
+/**
+ * Whether a PC can push one stress type into its own pool (Handbook p. 40): Stress is on, the type
+ * has a die, and the PC is still in the scene. The PP cost is paid by the roll, not here.
+ * @returns {import("./types.mjs").EngineResult<{set: object, def: object|null, entry: object, stored: object[], die: number}>}
+ */
+export function pushableStress(config, system, { setId, typeId }) {
+  if ( !modEnabled(config, "stress") ) return fail("STRESS_OFF");
+  const type = stressType(config, system, setId, typeId);
+  if ( !type.ok ) return type;
+  const status = harmStatus(config, system);
+  if ( status.outOfGame ) return fail("OUT_OF_GAME");
+  if ( status.stressedOut ) return fail("STRESSED_OUT");
+  const die = trackDie(type.value.entry);
+  if ( die === undefined ) return fail("INVALID_STRESS_RATING");
+  if ( die === null ) return fail("NO_STRESS_TO_PUSH");
+  return ok({ ...type.value, die });
+}
+
+/** A stress type on the PC: a definition id in a fixed set, or an entry id in an open set. */
+function stressType(config, system, setId, typeId) {
+  const set = trackSets(config, system, "stress").find(s => s.id === setId);
+  if ( !set ) return fail("NOT_A_STRESS_TYPE");
+  const fixed = set.list === "fixed";
+  const def = fixed ? set.traits.find(d => d.id === typeId) : null;
+  const stored = system.traits[set.id]?.entries ?? [];
+  const entry = fixed ? stored.find(e => e.defId === typeId) : stored.find(e => e.id === typeId);
+  if ( (fixed && !def) || (!fixed && !entry) ) return fail("NOT_A_STRESS_TYPE");
+  return ok({ set, def, entry, stored });
 }
 
 /** Partial actor update that brings a stressed-out PC back for a new scene; ratings are kept. */

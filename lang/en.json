@@ -357,6 +357,9 @@
         "NOT_A_STRESS_TYPE": "That stress type isn't on this PC's layout any more.",
         "OUT_OF_GAME": "This PC's trauma went past d12, so the PC is out of the game.",
         "NO_MATCHING_TRAUMA": "No Trauma type has the same name as this stress type. Add a Trauma type with that name, then apply the stress again.",
+        "STRESSED_OUT": "This PC is stressed out of the scene and can't push stress.",
+        "NO_STRESS_TO_PUSH": "This stress type has no die to push.",
+        "INVALID_PUSH_HITCHES": "The number of hitches against pushed stress must be zero or more.",
         "UNKNOWN_SFX": "That SFX isn't on this character any more."
       }
     },
