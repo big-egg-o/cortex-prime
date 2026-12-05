@@ -781,3 +781,32 @@ describe("signature assets and relationships (step 4.9, ADR-058)", () => {
     }
   });
 });
+
+describe("pushed stress on the roll card (Pushing Stress, MOD, p. 40; RQ-071 A)", () => {
+  const pushedDie = (dieId, size, result) => ({
+    ...die(dieId, size, result), source: { kind: "pushedStress", actorId: ANA, traitId: "fatigue000000000", label: "Fatigue" }
+  });
+
+  it("adds up hitches on the pushed stress and names it for the step-up when the choice is finished", () => {
+    const roll = playerRoll([pushedDie("d1", 10, 5), die("d2", 8, 1), die("d3", 6, 1)]);
+    const first = run(GM, request("activateHitches", {
+      allocations: [{ hitchIds: ["d2"], target: { kind: "pushedStress" } }], finish: false
+    }), emptyTraitStore(), ACTORS, roll).value;
+    expect(first.roll).toMatchObject({ pushedSteps: 1, hitchesDone: false });
+    expect(first.roll.pushedStress).toBeUndefined();
+    expect(first.roll.pendingLines.map(l => l.reason)).toEqual(["HITCH_PUSHED_STRESS"]);
+    const second = run(GM, request("activateHitches", {
+      allocations: [{ hitchIds: ["d3"], target: { kind: "pushedStress" } }], finish: true
+    }, 1), first.store, ACTORS, { ...roll, rolled: first.roll.rolled, pushedSteps: 1 }).value;
+    expect(second.roll).toMatchObject({ pushedSteps: 2, hitchesDone: true });
+    expect(second.roll.pushedStress).toEqual({ actorKey: ANA, typeId: "fatigue000000000", hitches: 2 });
+  });
+
+  it("the roller finishes a roll with pushed stress and no hitches: one step, nothing to pay", () => {
+    const roll = playerRoll([pushedDie("d1", 8, 5), die("d2", 6, 3)], { senderOwnsCard: true });
+    const result = run(PLAYER, request("activateHitches", { allocations: [], finish: true }), emptyTraitStore(), ACTORS, roll).value;
+    expect(result.roll.pushedStress).toEqual({ actorKey: ANA, typeId: "fatigue000000000", hitches: 0 });
+    expect(result.roll.pendingLines).toEqual([]);
+    expect(result.payment).toBeNull();
+  });
+});

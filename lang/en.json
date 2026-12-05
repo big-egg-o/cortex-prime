@@ -111,7 +111,15 @@
         "CHALLENGE_NEEDS_OWNER": "Only someone who can edit this character can challenge its statement.",
         "ACTOR_NOT_FOUND": "The character of a challenged trait can't be found, so it wasn't stepped down.",
         "TRAIT_IN_POOL": "That asset or complication is in the pool already.",
-        "TRAIT_NOT_OFFERED": "That asset or complication isn't offered to this roller."
+        "TRAIT_NOT_OFFERED": "That asset or complication isn't offered to this roller.",
+        "PUSH_NEEDS_OWNER": "Only the PC's owner can push its stress.",
+        "PUSHING_STRESS_OFF": "Turn on Pushing Stress in the game configuration first.",
+        "STRESS_OFF": "Turn on the Stress mod in the game configuration first.",
+        "NOT_A_STRESS_TYPE": "That stress type isn't on this PC's layout any more.",
+        "STRESSED_OUT": "This PC is stressed out of the scene and can't push stress.",
+        "OUT_OF_GAME": "This PC is out of the game.",
+        "NO_STRESS_TO_PUSH": "This stress type has no die to push.",
+        "INVALID_STRESS_RATING": "This stress type's stored rating isn't a single die."
       },
       "DifficultyLevel": "Difficulty level",
       "SetDifficulty": "Set difficulty dice",
@@ -376,7 +384,11 @@
         "NowStressedOut": "{name} is stressed out of the scene.",
         "NowOutOfGame": "{name}'s trauma went past d12: out of the game.",
         "ToTrauma": "{name} is stressed out, so the stress went to trauma: now d{die}.",
-        "EndStressedOut": "Back for a new scene"
+        "EndStressedOut": "Back for a new scene",
+        "Push": "Push",
+        "PushType": "Push {type} into your dice pool for 1 PP; it steps up after the roll",
+        "PushStepped": "{name}'s pushed stress stepped up to d{die}.",
+        "PushNotApplied": "The pushed stress couldn't be stepped up ({code}). Adjust it by hand."
       },
       "RestConfirm": "Step down every stress type on {name} once for this restful scene? Trauma keeps its rating.",
       "Highlights": {
@@ -528,7 +540,8 @@
         "stress": "Stress (Handbook pp. 39–40)",
         "trauma": "Trauma (requires Stress, Handbook p. 41)",
         "highlightTraits": "Highlighting Other Traits (Handbook p. 50)",
-        "skillSpecialtySplit": "Skill and Specialty Split: a specialty replaces its skill's dice (Handbook p. 59)"
+        "skillSpecialtySplit": "Skill and Specialty Split: a specialty replaces its skill's dice (Handbook p. 59)",
+        "pushingStress": "Pushing Stress: push your own stress into your pool for 1 PP (requires Stress, Handbook p. 40)"
       },
       "Alternates": {
         "Setup": "The PC sheet hides distinctions. Turn on Trait statements for another set in the PC layout.",
@@ -647,6 +660,7 @@
         "D4_COMPLICATION": "d4 complication",
         "SFX_GAIN": "SFX",
         "HITCH_COMPLICATION": "Complication from a hitch",
+        "HITCH_PUSHED_STRESS": "Hitch on pushed stress",
         "GIVE_IN": "Gave in",
         "AWARD": "Award",
         "SESSION_START": "Session start",
@@ -654,6 +668,7 @@
         "EXTRA_RESULT": "Extra result",
         "EXTRA_EFFECT_DIE": "Extra effect die",
         "SFX_SPEND": "SFX",
+        "PUSH_STRESS": "Pushed stress",
         "STAY_IN": "Stayed in",
         "GM_ADJUST": "GM adjustment",
         "ASSET_CREATE": "New asset",
@@ -690,7 +705,8 @@
         "PP_SHORT": "Costs more plot points than the payer holds.",
         "PP_NOT_YET_USABLE": "Only a plot point from this roll's own dice would cover this.",
         "BANK_SPEND_NOT_LISTED": "The bank has no price for this; the GM adjusts by hand if the table charges one.",
-        "D4_COMPLICATION_NOT_OWN": "Only the roller's own d4 complication earns a plot point."
+        "D4_COMPLICATION_NOT_OWN": "Only the roller's own d4 complication earns a plot point.",
+        "PUSHED_STRESS_NOT_OWN": "Only the roller can push their own stress; this die costs nothing here."
       },
       "Settle": "Settle plot points",
       "Settled": "Plot points settled.",
@@ -825,7 +841,8 @@
         "SET_NOT_MARKED": "That trait set isn't marked for this in the game configuration.",
         "SIGNATURE_ASSET_NOT_LOST": "That signature asset isn't lost.",
         "SIGNATURE_ASSET_STEP_BELOW_D4": "A signature asset can't step below d4; mark it out of action instead.",
-        "RELATIONSHIP_NAME_REQUIRED": "Say who the relationship is with."
+        "RELATIONSHIP_NAME_REQUIRED": "Say who the relationship is with.",
+        "NO_PUSHED_STRESS": "This roll has no pushed stress."
       },
       "TakenOut": "{name} is past d12: its holder is taken out.",
       "Hitches": {
@@ -837,7 +854,9 @@
         "Activate": "Activate hitches",
         "Done": "No more hitches",
         "Finished": "The GM's hitch choice for this roll is made.",
-        "BotchHint": "A botch: every die goes into one complication."
+        "BotchHint": "A botch: every die goes into one complication.",
+        "PushedStress": "Step up pushed stress: {name}",
+        "PushedStressHint": "Pushed stress steps up once when you finish, plus once for each hitch you put on it."
       },
       "Opportunities": {
         "Title": "Use opportunities",

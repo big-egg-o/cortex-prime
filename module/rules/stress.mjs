@@ -215,6 +215,40 @@ export function pushableStress(config, system, { setId, typeId }) {
   return ok({ ...type.value, die });
 }
 
+/** The source kind of a pushed stress die in a pool and on its roll card. */
+export const PUSHED_STRESS_KIND = "pushedStress";
+
+/**
+ * The die a player pushes into their own pool (Pushing Stress, MOD, Handbook p. 40): the type's
+ * current stress die, whose source names the PC and the type. The PP is a line of the roll
+ * (PUSH_STRESS), and the step-up comes when the GM finishes the roll's hitches (pushStressChanges).
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {object} system - the PC's system data
+ * @param {{setId: string, typeId: string}} type
+ * @param {string} actorKey - the PC's actor key, as a complication's holder is named (ADR-057)
+ * @returns {import("./types.mjs").EngineResult<{size: number, source: import("./types.mjs").DieSource}>}
+ *   refuses PUSHING_STRESS_OFF, then pushableStress's codes
+ */
+export function pushedStressPoolDie(config, system, { setId, typeId }, actorKey) {
+  if ( !modEnabled(config, "pushingStress") ) return fail("PUSHING_STRESS_OFF");
+  const check = pushableStress(config, system, { setId, typeId });
+  if ( !check.ok ) return check;
+  const { set, def, entry, die } = check.value;
+  const label = ((set.list === "fixed" ? def?.name : entry.name) ?? "").trim();
+  return ok({ size: die, source: { kind: PUSHED_STRESS_KIND, actorId: actorKey, traitId: typeId, label: label || set.name } });
+}
+
+/**
+ * The stress set of the PC that holds a type, for a roll card that names only the type.
+ * @returns {string|null} the set's id
+ */
+export function stressSetOfType(config, system, typeId) {
+  for ( const set of trackSets(config, system, "stress") ) {
+    if ( stressType(config, system, set.id, typeId).ok ) return set.id;
+  }
+  return null;
+}
+
 /** A stress type on the PC: a definition id in a fixed set, or an entry id in an open set. */
 function stressType(config, system, setId, typeId) {
   const set = trackSets(config, system, "stress").find(s => s.id === setId);

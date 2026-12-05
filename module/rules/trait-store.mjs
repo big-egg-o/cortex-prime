@@ -115,6 +115,7 @@ const ID_PATTERN = /^[a-zA-Z0-9]{16}$/;
  * @property {string[]} usedD4Ids - the d4 complications the roller put in the pool from their own
  * @property {string|null} payerKey - the actor key of the character the roll pays, or null
  * @property {boolean} senderOwnsCard - the sender may change the card
+ * @property {number} [pushedSteps] - hitches already activated against the roll's pushed stress
  */
 
 /**
@@ -382,7 +383,9 @@ function applyAction(action, payload, store, actors, roll, card) {
 /**
  * The GM's hitch choice for a player's roll (rules 16 to 18; RQ-045, RQ-050): applyHitches, then,
  * when the choice is finished, removeUsedD4Complications for the roller's d4 complications that are
- * still stored. HITCHES_DONE once the choice is finished.
+ * still stored. HITCHES_DONE once the choice is finished. Hitches against the roll's pushed stress
+ * add up in `pushedSteps`; a finished choice on a roll with pushed stress names it in
+ * `pushedStress`, for the handler to step up once plus those hitches (Pushing Stress, MOD, p. 40).
  */
 function activateHitches(payload, traits, roll) {
   if ( roll.hitchesDone ) return fail("HITCHES_DONE");
@@ -390,7 +393,7 @@ function activateHitches(payload, traits, roll) {
   // Finishing with no allocations activates nothing, so it suits the GM's own roll too (its d4s).
   const hitched = payload.allocations.length
     ? applyHitches({ rolled: roll.rolled, side: roll.side, allocations: payload.allocations, complications: traits })
-    : ok({ rolled: roll.rolled.map(d => ({ ...d, source: { ...d.source } })), complications: traits, ppLines: [], changes: [], takenOut: [] });
+    : ok({ rolled: roll.rolled.map(d => ({ ...d, source: { ...d.source } })), complications: traits, ppLines: [], changes: [], takenOut: [], pushedSteps: 0 });
   if ( !hitched.ok ) return hitched;
   let next = hitched.value.complications;
   let removedIds = [];
@@ -401,9 +404,14 @@ function activateHitches(payload, traits, roll) {
     next = removed.value.complications;
     removedIds = removed.value.removedIds;
   }
+  // Pushing Stress (MOD, p. 40; RQ-071 A): the step-up comes with the finished choice, once.
+  const pushedSteps = (Number.isInteger(roll.pushedSteps) ? roll.pushedSteps : 0) + hitched.value.pushedSteps;
+  const pushed = roll.rolled.find(die => die.source?.kind === "pushedStress");
+  const pushedStress = (payload.finish && pushed)
+    ? { actorKey: pushed.source.actorId ?? null, typeId: pushed.source.traitId ?? null, hitches: pushedSteps } : null;
   return ok({
     traits: next, ppLines: hitched.value.ppLines, removedIds, changes: hitched.value.changes, takenOut: hitched.value.takenOut,
-    roll: { rolled: hitched.value.rolled, hitchesDone: payload.finish, pending: !roll.settled }
+    roll: { rolled: hitched.value.rolled, hitchesDone: payload.finish, pending: !roll.settled, pushedSteps, pushedStress }
   });
 }
 
@@ -622,7 +630,8 @@ function payment(lines, actorKey, actors, sender) {
  *   actors?: Object<string, StoreActorFacts>, roll?: RollFacts|null, card?: CardFacts|null}} input
  * @returns {import("./types.mjs").EngineResult<{store: TraitStore, payment: StorePayment|null, removedIds: string[],
  *   replayed: boolean, warnings: string[], changes: object[], takenOut: string[],
- *   roll: {rolled: object[], pendingLines: object[], hitchesDone?: boolean}|null,
+ *   roll: {rolled: object[], pendingLines: object[], hitchesDone?: boolean, pushedSteps?: number,
+ *   pushedStress?: {actorKey: string|null, typeId: string|null, hitches: number}}|null,
  *   card: {consequenceKeys?: string[], assetEffect?: string, actThroughSide?: string}|null,
  *   actorEntries: ActorEntryChange[]}>} `card` is the mark to write on the test or contest card an action named;
  *   `actorEntries` the entries of actors' marked sets to write (ADR-058)
@@ -703,7 +712,9 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
     roll: applied.value.roll ? {
       rolled: applied.value.roll.rolled,
       pendingLines: pending ? applied.value.ppLines.map(l => ({ ...l })) : [],
-      ...(applied.value.roll.hitchesDone === undefined ? {} : { hitchesDone: applied.value.roll.hitchesDone })
+      ...(applied.value.roll.hitchesDone === undefined ? {} : { hitchesDone: applied.value.roll.hitchesDone }),
+      ...(applied.value.roll.pushedSteps === undefined ? {} : { pushedSteps: applied.value.roll.pushedSteps }),
+      ...(applied.value.roll.pushedStress ? { pushedStress: { ...applied.value.roll.pushedStress } } : {})
     } : null,
     card: applied.value.card ?? null,
     actorEntries: applied.value.actorEntries ?? []

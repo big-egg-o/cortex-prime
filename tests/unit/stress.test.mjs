@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import {
-  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, restStressChanges, stressAfterHit, takeStressChanges, traumaAfterStressOut
+  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressSetOfType, stressAfterHit, takeStressChanges, traumaAfterStressOut
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -243,5 +243,20 @@ describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
       .toEqual({ ok: false, code: "NOT_A_STRESS_TYPE" });
     config.mods.stress.enabled = false;
     expect(check([{ id: makeId(), defId: typeId, dice: [8] }])).toEqual({ ok: false, code: "STRESS_OFF" });
+  });
+
+  it("Pushing Stress puts the type's die in the pool with the PC and type on its source (p. 40)", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const pc = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, dice: [8] }] } });
+    expect(pushedStressPoolDie(config, pc, { setId: stress.id, typeId }, "Actor.Ana0000000000000"))
+      .toEqual({ ok: false, code: "PUSHING_STRESS_OFF" });
+    config.mods.pushingStress = { enabled: true };
+    expect(pushedStressPoolDie(config, pc, { setId: stress.id, typeId }, "Actor.Ana0000000000000").value).toEqual({
+      size: 8, source: { kind: "pushedStress", actorId: "Actor.Ana0000000000000", traitId: typeId, label: "Fatigue" }
+    });
+    expect(pushedStressPoolDie(config, system, { setId: stress.id, typeId }, "Actor.Ana0000000000000"))
+      .toEqual({ ok: false, code: "NO_STRESS_TO_PUSH" });
+    expect(stressSetOfType(config, pc, typeId)).toBe(stress.id);
+    expect(stressSetOfType(config, pc, "unknown000000000")).toBeNull();
   });
 });
