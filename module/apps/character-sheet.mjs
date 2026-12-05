@@ -53,7 +53,7 @@
  * @module apps/character-sheet
  */
 
-import { changePlotPoints } from "../plot-points/accounts.mjs";
+import { changePlotPoints, pcAccount } from "../plot-points/accounts.mjs";
 import CharacterData from "../data/actor/character.mjs";
 import { getGameConfig } from "../config/settings.mjs";
 import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLOCKS } from "../rules/actor-layout.mjs";
@@ -140,7 +140,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
    */
   async #changePlotPoints(delta) {
     const reason = game.user.isGM ? ((delta > 0) ? "AWARD" : "GM_ADJUST") : ((delta > 0) ? "SFX_GAIN" : "SFX_SPEND");
-    const result = await changePlotPoints({ account: { kind: "actor", actorId: this.actor.id }, delta, reason });
+    const result = await changePlotPoints({ account: pcAccount(this.actor), delta, reason });
     if ( result.ok ) return;
     const key = `CORTEX.PlotPoints.Errors.${result.code}`;
     ui.notifications.warn(game.i18n.has(key) ? game.i18n.localize(key) : result.code);

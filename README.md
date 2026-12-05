@@ -26,7 +26,8 @@ Back up the world in Foundry Setup before opening it with this version. In a tes
 **Create Actor → Player character** or **GMC**. **Game Configuration → Layout for all player
 characters** selects the shared PC layout. In **Edit sheet**, a GM can add blocks to a GMC.
 Hiding a block keeps its contents, and adding it again restores them. The PC sheet shows the
-current plot point balance. Selecting dice previews the pool's cost or gain.
+current plot point balance. Selecting dice previews the pool's cost or gain. An unlinked PC token
+keeps its own balance. Its sheet and roll cards charge that copy.
 **Review pool** opens the Pool Builder for the current user.
 
 Existing characters, compendium entries, locations and unlinked tokens retain their classic sheet
@@ -56,7 +57,7 @@ it as a draft for the GM to review and **Save**.
 | Roles | Mark the set that holds your roles with the **Roles** feature. PC edit sheets show the usual starting array for that many roles and note ratings that differ from it. |
 | Specialties | Turn on **Sub-traits** for the skills set and add specialties under a skill. On the play sheet each rated specialty gets its own pool button; its dice join the skill's, at no plot point cost. The roll card notes a second specialty, or a specialty without its skill. |
 | Skill and Specialty Split | As Specialties, but a specialty's dice replace its skill's dice in the pool. Wins over Specialties when both are on. |
-| Stress and Trauma tracks | In Game Configuration, use **Add Stress set to PC layout** or **Add Trauma set to PC layout**. Rename the types or add more in the draft, then save. In the PC edit sheet, record one die per affected type. During a restful scene, the GM can use **Rest this PC** to step down every stress type on that PC. Trauma retains its rating. |
+| Stress and Trauma tracks | In Game Configuration, use **Add Stress set to PC layout** or **Add Trauma set to PC layout**. Rename the types or add more in the draft, then save. In the PC edit sheet, record one die per affected type. The GM can use **Rest this PC** on one sheet or **Restful scene** in the trait tracker to step down every stress type on the participating PCs. Trauma retains its rating. |
 | Pushing Stress | Turn on **Pushing Stress** with Stress. On the PC play sheet, the owner's **Push** button on a stress type adds that die to their own pool, and the roll charges 1 PP for it. After the roll the type steps up once. When the GM finishes the roll's hitches, each hitch put on the pushed stress steps it up once more and pays the player 1 PP. Past d12 the PC is stressed out. |
 | Stress from a test or contest card | With Stress on, the GM's **Apply consequence** dialog also lists the PC's stress types. Pick one to give the harm as stress of the offered die instead of a complication. A stay-in offers stress first. Past d12 the PC is stressed out and gains trauma of the same name. If that trauma type is missing, nothing is written. |
 

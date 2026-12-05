@@ -6,7 +6,7 @@
  *
  * Three sessions join world "cp-tests": the Gamemaster and its two Player users. The players send
  * contest requests the way the cards do (sendContestRequest), and the checks read the stored
- * message on the GM's and the players' clients. The one contest message it creates is deleted again.
+ * message on the GM's and the players' clients. The contest uses a temporary PC so the give-in award is isolated from the world's bank.
  *
  * Assumes dev Foundry is already running at http://localhost:30000 with "cp-tests" launched, as
  * scripts/run-quench.mjs does, and that the core "query users" permission is on for players (the
@@ -125,10 +125,21 @@ async function checkStaticTest(gm, roller, observer, rollerId) {
   }
 }
 
+/** Remove only the contest, ledger and PC created by this smoke run. */
+async function removeContestFixtures(gm, messageId, actorId) {
+  await gm.evaluate(async ([id, pcId]) => {
+    const ids = game.messages.filter(message => message.id === id
+      || (id && message.type === "plotPoints" && message.system.messageRef === id)).map(message => message.id);
+    if ( ids.length ) await ChatMessage.implementation.deleteDocuments(ids);
+    await game.actors.get(pcId)?.delete();
+  }, [messageId, actorId]);
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   let gm = null;
   let messageId = null;
+  let pc = null;
   try {
     gm = await joinWorld(browser, { userName: GM_NAME, password: process.env.CP_TESTS_GM_PASSWORD ?? "" });
     const p1 = await joinWorld(browser, { userName: PLAYER_NAMES[0], password: process.env.CP_TESTS_PLAYER1_PASSWORD ?? "" });
@@ -148,8 +159,15 @@ async function main() {
     await checkStaticTest(gm, p1, p2, p1Id);
 
     // Starting: the message is the GM's, and its starter is the player the server reports.
+    pc = await gm.evaluate(async owner => {
+      const actor = await Actor.implementation.create({
+        name: "[Players smoke] Initiator", type: "pc", system: { plotPoints: 0 },
+        ownership: { [owner]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER }
+      });
+      return { id: actor.id, uuid: actor.uuid };
+    }, p1Id);
     const sides = [
-      { key: "initiator", userId: p1Id, actorUuid: null, label: "Player 1 (players smoke)" },
+      { key: "initiator", userId: p1Id, actorUuid: pc.uuid, label: "Player 1 (players smoke)" },
       { key: "opposition", userId: p2Id, actorUuid: null, label: "Player 2 (players smoke)" }
     ];
     const started = await send(p1, { action: "start", type: "contest", sides });
@@ -189,7 +207,13 @@ async function main() {
     check("player 1 gives in", givenIn.ok === true, givenIn);
 
     // Clean up while there is a GM, then check what a player gets without one.
-    await gm.evaluate(id => game.messages.get(id)?.delete(), messageId);
+    const award = await gm.evaluate(([id, actorId]) => {
+      const entries = game.messages.filter(message => message.type === "plotPoints" && message.system.messageRef === id);
+      return { balance: game.actors.get(actorId).system.plotPoints, accounts: entries.map(entry => entry.system.account.actorId) };
+    }, [messageId, pc.id]);
+    check("giving in awards exactly one PP to the test PC", award.balance === 1 && award.accounts.length === 1 && award.accounts[0] === pc.id, award);
+    await removeContestFixtures(gm, messageId, pc.id);
+    pc = null;
     messageId = null;
     await gm.context().close();
     gm = null;
@@ -198,8 +222,11 @@ async function main() {
     const noGm = await send(p1, { action: "start", type: "contest", sides });
     check("without an active GM a request is refused before sending", noGm.code === "GM_REQUIRED", noGm);
   } finally {
-    if ( gm && messageId ) await gm.evaluate(id => game.messages.get(id)?.delete(), messageId).catch(() => {});
-    await browser.close();
+    try {
+      if ( gm && pc ) await removeContestFixtures(gm, messageId, pc.id);
+    } finally {
+      await browser.close();
+    }
   }
 }
 

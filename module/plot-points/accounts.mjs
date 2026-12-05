@@ -6,7 +6,7 @@
  * @module plot-points/accounts
  */
 
-import { getGameConfig, settingOperation } from "../config/world-settings.mjs";
+import { getGameConfig, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { changeBalance, ppChangeAllowed, startSession } from "../rules/plot-points.mjs";
 
@@ -42,6 +42,25 @@ export function holdsPlotPoints(actor) {
   return actor?.type === "pc";
 }
 
+/** World and linked PCs use their existing ids. An unlinked token has its own balance. */
+export function pcAccount(actor) {
+  return holdsPlotPoints(actor) ? { kind: "actor", actorId: actor.isToken ? actor.uuid : actor.id } : null;
+}
+
+/** Resolve an unsettled legacy roll that stored only its token's base actor id. */
+export function rollAccount(message) {
+  const payer = message.system.pp?.payer;
+  if ( !payer ) return null;
+  if ( payer.kind === "bank" ) return { kind: "bank" };
+  if ( payer.kind !== "actor" || !payer.actorId ) return null;
+  const speaker = message.speaker;
+  if ( !message.system.pp.settled && speaker?.token && speaker.actor === payer.actorId ) {
+    const actor = game.scenes.get(speaker.scene)?.tokens.get(speaker.token)?.actor;
+    if ( actor?.isToken && actor.id === payer.actorId ) return pcAccount(actor);
+  }
+  return { kind: "actor", actorId: payer.actorId };
+}
+
 /**
  * The account a roll by this actor pays from (P1): its own when it holds PP, the bank for any other
  * actor or for a GM rolling with no actor, none for a player rolling with no actor.
@@ -49,7 +68,7 @@ export function holdsPlotPoints(actor) {
  * @returns {import("../rules/types.mjs").AccountRef|null}
  */
 export function payerFor(actor) {
-  if ( holdsPlotPoints(actor) ) return { kind: "actor", actorId: actor.id };
+  if ( holdsPlotPoints(actor) ) return pcAccount(actor);
   if ( actor || game.user.isGM ) return { kind: "bank" };
   return null;
 }
@@ -61,7 +80,16 @@ export function payerFor(actor) {
  */
 export function readAccount(account) {
   if ( account?.kind === "bank" ) return { balance: getBank(), actor: null };
-  const actor = (account?.kind === "actor") ? game.actors.get(account.actorId) : null;
+  if ( account?.kind !== "actor" || typeof account.actorId !== "string" ) return null;
+  let actor;
+  if ( account.actorId.startsWith("Scene.") ) {
+    try {
+      actor = fromUuidSync(account.actorId);
+    } catch {
+      return null;
+    }
+    if ( !actor?.isToken || actor.uuid !== account.actorId ) return null;
+  } else actor = game.actors.get(account.actorId);
   if ( !holdsPlotPoints(actor) ) return null;
   return { balance: actor.system.plotPoints, actor };
 }
@@ -86,8 +114,13 @@ export async function changePlotPoints({ account, delta, reason, label = "", mes
   const changed = changeBalance(read.balance, delta);
   if ( !changed.ok ) return changed;
   try {
-    await writeBalance(read, changed.value.balance);
-    await postLedgerEntry({ account, actor: read.actor, delta, balance: changed.value.balance, reason, label, messageRef });
+    const balance = changed.value.balance;
+    const ledger = ledgerEntryData({ account, actor: read.actor, delta, balance, reason, label, messageRef });
+    const written = await writeCompleteBatch([
+      balanceOperation(read, balance),
+      { action: "create", documentName: "ChatMessage", data: [ledger] }
+    ]);
+    if ( !written ) return { ok: false, code: "WRITE_FAILED" };
   }
   catch( err ) {
     console.error(err);
@@ -97,14 +130,17 @@ export async function changePlotPoints({ account, delta, reason, label = "", mes
 }
 
 /**
- * Stores a new balance for an account readAccount found.
+ * Builds the balance update for the same batch as its ledger entry.
  * @param {{actor: Actor|null}} read
  * @param {number} balance
- * @returns {Promise<unknown>}
+ * @returns {object} a Foundry batch operation
  */
-export function writeBalance(read, balance) {
-  if ( read.actor ) return read.actor.update({ "system.plotPoints": balance });
-  return game.settings.set(SYSTEM_ID, BANK_SETTING, balance);
+export function balanceOperation(read, balance) {
+  if ( !read.actor ) return settingOperation(BANK_SETTING, balance);
+  const actor = read.actor;
+  const operation = { action: "update", documentName: "Actor", updates: [{ _id: actor.id, "system.plotPoints": balance }] };
+  if ( actor.isToken ) operation.parent = actor.token;
+  return operation;
 }
 
 /**
@@ -119,7 +155,7 @@ export function lineText(line) {
 }
 
 /**
- * Posts one ledger entry (P3).
+ * Builds the chat data for a ledger entry (P3).
  * @param {object} entry
  * @param {import("../rules/types.mjs").AccountRef} entry.account
  * @param {Actor|null} entry.actor
@@ -129,21 +165,11 @@ export function lineText(line) {
  * @param {string} [entry.label]
  * @param {string|null} [entry.messageRef]
  * @param {import("../rules/types.mjs").PpLine[]} [entry.lines] - a settled roll's lines
- * @returns {Promise<ChatMessage>}
- */
-export function postLedgerEntry(entry) {
-  return ChatMessage.implementation.create(ledgerEntryData(entry));
-}
-
-/**
- * The ChatMessage data of one ledger entry (P3), for postLedgerEntry or a batch write that commits
- * the entry with the change it records (ADR-057).
- * @param {object} entry - as postLedgerEntry
- * @returns {object}
+ * @returns {object} data for a ChatMessage create operation
  */
 export function ledgerEntryData({ account, actor, delta, balance, reason, label = "", messageRef = null, lines = [] }) {
   const i18n = game.i18n;
-  const name = actor?.name ?? i18n.localize("CORTEX.PlotPoints.Bank");
+  const name = actor?.token?.name ?? actor?.name ?? i18n.localize("CORTEX.PlotPoints.Bank");
   const reasonText = i18n.localize(`CORTEX.PlotPoints.Reasons.${reason}`);
   const text = i18n.format("CORTEX.PlotPoints.Entry", {
     name, delta: (delta > 0) ? `+${delta}` : String(delta), reason: label ? `${reasonText}: ${label}` : reasonText, balance
@@ -156,7 +182,7 @@ export function ledgerEntryData({ account, actor, delta, balance, reason, label 
     content,
     speaker: actor ? ChatMessage.implementation.getSpeaker({ actor }) : { alias: name },
     system: {
-      account: { kind: account.kind, actorId: actor?.id ?? null, name },
+      account: { kind: account.kind, actorId: pcAccount(actor)?.actorId ?? null, name },
       delta, balance, reason, label, messageRef, adjustment, lines
     }
   };
@@ -229,35 +255,11 @@ async function applySessionStart() {
   const operations = [settingOperation(BANK_SETTING, result.value.bank)];
   if ( updates.length ) operations.push({ action: "update", documentName: "Actor", updates });
   operations.push({ action: "create", documentName: "ChatMessage", data: entries });
-  const counts = operations.map(requireAllDocuments);
   try {
-    const written = await foundry.documents.modifyBatch(operations);
-    if ( written?.length === counts.length && counts.every((n, i) => written[i]?.length === n) ) return result;
+    if ( await writeCompleteBatch(operations) ) return result;
   }
   catch ( error ) {
     console.error(error);
   }
   return { ok: false, code: "WRITE_FAILED" };
-}
-
-/**
- * V14.369 replaces an operation's input array during client preparation. A hook veto or
- * validation failure can shorten that array before the backend sends the remaining batch.
- * Reject the shortened operation at that point, while no balances have been written.
- * @param {object} operation - an Actor, Setting or ChatMessage write in this session start
- * @returns {number} the number of documents expected in its response
- */
-function requireAllDocuments(operation) {
-  const key = operation.action === "update" ? "updates" : "data";
-  let documents = operation[key];
-  const count = documents.length;
-  Object.defineProperty(operation, key, {
-    enumerable: true, configurable: true,
-    get: () => documents,
-    set(prepared) {
-      if ( prepared.length !== count ) throw new Error(`Session start refused by ${operation.documentName} preparation`);
-      documents = prepared;
-    }
-  });
-  return count;
 }
