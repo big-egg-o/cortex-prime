@@ -215,6 +215,27 @@ export function pushableStress(config, system, { setId, typeId }) {
   return ok({ ...type.value, die });
 }
 
+/**
+ * The stress types a PC can take stress in, in configuration order, for a GM's choice: each with
+ * its set, its type id (a fixed set's definition id or an open set's entry id), its name and its
+ * current die (null when unaffected). Empty when Stress is off.
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {object} system - the PC's system data
+ * @returns {{setId: string, typeId: string, name: string, die: number|null}[]}
+ */
+export function stressTypes(config, system) {
+  if ( !modEnabled(config, "stress") ) return [];
+  const out = [];
+  for ( const set of trackSets(config, system, "stress") ) {
+    const stored = system.traits?.[set.id]?.entries ?? [];
+    if ( set.list === "fixed" ) {
+      for ( const def of set.traits ) out.push({ setId: set.id, typeId: def.id, name: def.name, die: trackDie(stored.find(e => e.defId === def.id)) ?? null });
+    }
+    else for ( const entry of stored ) out.push({ setId: set.id, typeId: entry.id, name: entry.name ?? "", die: trackDie(entry) ?? null });
+  }
+  return out;
+}
+
 /** The source kind of a pushed stress die in a pool and on its roll card. */
 export const PUSHED_STRESS_KIND = "pushedStress";
 

@@ -520,6 +520,9 @@ function signatureEntry(facts, entryId) {
  * offered complication once, as a new one or a step-up of one that side has, new by default on the
  * card. The required ones still open (a lost contest's, a stay-in's) go together; the failed test's
  * d6 is the GM's choice. The card keeps the keys given, so a stay-in recorded later adds only its own.
+ * With Stress on, the GM may give any of them as stress of one of the side's stress types instead
+ * (RQ-070 reading C): those come back as `stressHits` for the handler, which writes them with the
+ * rest or refuses the whole request.
  */
 function applyConsequence(payload, traits, actors, card) {
   if ( !Array.isArray(payload.items) ) return fail("INVALID_INPUT");
@@ -537,11 +540,18 @@ function applyConsequence(payload, traits, actors, card) {
   const known = holderKnown(holder, actors);
   if ( !known.ok ) return known;
   const items = [];
+  const stressHits = [];
   for ( const item of payload.items ) {
     const offer = card.offered.find(o => o.key === item.key);
     const target = item.target;
     if ( !isPlainObject(target) ) return fail("INVALID_INPUT");
-    if ( target.kind === "existing" ) {
+    if ( target.kind === "stress" ) {
+      // Stress (MOD, p. 39; RQ-070 reading C): the GM gives the harm as stress of the offered size.
+      if ( !card.holderKey ) return fail("STRESS_NEEDS_PC");
+      if ( (typeof target.setId !== "string") || (typeof target.typeId !== "string") ) return fail("INVALID_INPUT");
+      stressHits.push({ key: item.key, actorKey: card.holderKey, setId: target.setId, typeId: target.typeId, incoming: offer.size });
+    }
+    else if ( target.kind === "existing" ) {
       const existing = traits.find(t => t.id === target.traitId);
       if ( existing && ((card.holderKey === null) || (holderKey(existing.holder) !== card.holderKey)) ) {
         return fail("NOT_HOLDERS_COMPLICATION");
@@ -550,11 +560,11 @@ function applyConsequence(payload, traits, actors, card) {
     }
     else items.push({ size: offer.size, cause: offer.cause, target: { kind: target.kind, id: target.id, name: target.name, holder } });
   }
-  const applied = applyComplications(traits, items);
+  const applied = items.length ? applyComplications(traits, items) : ok({ complications: traits, changes: [], takenOut: [] });
   if ( !applied.ok ) return applied;
   return ok({
     traits: applied.value.complications, ppLines: [], removedIds: [], changes: applied.value.changes,
-    takenOut: applied.value.takenOut, card: { consequenceKeys: [...card.appliedKeys, ...keys] }
+    takenOut: applied.value.takenOut, card: { consequenceKeys: [...card.appliedKeys, ...keys] }, stressHits
   });
 }
 
@@ -633,8 +643,10 @@ function payment(lines, actorKey, actors, sender) {
  *   roll: {rolled: object[], pendingLines: object[], hitchesDone?: boolean, pushedSteps?: number,
  *   pushedStress?: {actorKey: string|null, typeId: string|null, hitches: number}}|null,
  *   card: {consequenceKeys?: string[], assetEffect?: string, actThroughSide?: string}|null,
- *   actorEntries: ActorEntryChange[]}>} `card` is the mark to write on the test or contest card an action named;
- *   `actorEntries` the entries of actors' marked sets to write (ADR-058)
+ *   actorEntries: ActorEntryChange[], stressHits: {key: string, actorKey: string, setId: string, typeId: string,
+ *   incoming: number}[]}>} `card` is the mark to write on the test or contest card an action named;
+ *   `actorEntries` the entries of actors' marked sets to write (ADR-058); `stressHits` the stress a
+ *   consequence gives instead of complications, for the handler to apply (RQ-070)
  */
 export function dispatchTraitStoreRequest({ sender, request, store, actors = {}, roll = null, card = null } = {}) {
   const checkedStore = checkTraitStore(store);
@@ -648,7 +660,7 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
     if ( done.userId !== sender.userId ) return fail("ACTION_ID_REUSED");
     return ok({
       store: current, payment: null, removedIds: [], replayed: true, warnings: [], changes: [], takenOut: [], roll: null, card: null,
-      actorEntries: []
+      actorEntries: [], stressHits: []
     });
   }
 
@@ -717,7 +729,8 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
       ...(applied.value.roll.pushedStress ? { pushedStress: { ...applied.value.roll.pushedStress } } : {})
     } : null,
     card: applied.value.card ?? null,
-    actorEntries: applied.value.actorEntries ?? []
+    actorEntries: applied.value.actorEntries ?? [],
+    stressHits: applied.value.stressHits ?? []
   });
 }
 
