@@ -41,7 +41,7 @@ function poolAndSettle(input, balance) {
 describe("ROLL_REASONS", () => {
   it("lists the reasons a roll's lines may carry, frozen", () => {
     expect(ROLL_REASONS).toEqual([
-      "HINDER", "D4_COMPLICATION", "SFX_GAIN", "HITCH_COMPLICATION", "EXTRA_TRAIT", "EXTRA_RESULT", "EXTRA_EFFECT_DIE",
+      "HINDER", "D4_COMPLICATION", "SFX_GAIN", "HITCH_COMPLICATION", "HITCH_DOOM", "EXTRA_TRAIT", "EXTRA_RESULT", "EXTRA_EFFECT_DIE",
       "SFX_SPEND"
     ]);
     expect(Object.isFrozen(ROLL_REASONS)).toBe(true);

@@ -115,6 +115,7 @@ const ID_PATTERN = /^[a-zA-Z0-9]{16}$/;
  * @property {string[]} usedD4Ids - the d4 complications the roller put in the pool from their own
  * @property {string|null} payerKey - the actor key of the character the roll pays, or null
  * @property {boolean} senderOwnsCard - the sender may change the card
+ * @property {number[]|null} [doom] - the doom pool's dice when the Doom Pool mod is on, else null
  */
 
 /**
@@ -389,7 +390,7 @@ function activateHitches(payload, traits, roll) {
   if ( !Array.isArray(payload.allocations) || (typeof payload.finish !== "boolean") ) return fail("INVALID_INPUT");
   // Finishing with no allocations activates nothing, so it suits the GM's own roll too (its d4s).
   const hitched = payload.allocations.length
-    ? applyHitches({ rolled: roll.rolled, side: roll.side, allocations: payload.allocations, complications: traits })
+    ? applyHitches({ rolled: roll.rolled, side: roll.side, allocations: payload.allocations, complications: traits, doom: roll.doom ?? null })
     : ok({ rolled: roll.rolled.map(d => ({ ...d, source: { ...d.source } })), complications: traits, ppLines: [], changes: [], takenOut: [] });
   if ( !hitched.ok ) return hitched;
   let next = hitched.value.complications;
@@ -403,7 +404,8 @@ function activateHitches(payload, traits, roll) {
   }
   return ok({
     traits: next, ppLines: hitched.value.ppLines, removedIds, changes: hitched.value.changes, takenOut: hitched.value.takenOut,
-    roll: { rolled: hitched.value.rolled, hitchesDone: payload.finish, pending: !roll.settled }
+    roll: { rolled: hitched.value.rolled, hitchesDone: payload.finish, pending: !roll.settled },
+    ...(hitched.value.doom ? { doom: hitched.value.doom } : {})
   });
 }
 
@@ -639,7 +641,7 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
     if ( done.userId !== sender.userId ) return fail("ACTION_ID_REUSED");
     return ok({
       store: current, payment: null, removedIds: [], replayed: true, warnings: [], changes: [], takenOut: [], roll: null, card: null,
-      actorEntries: []
+      actorEntries: [], doom: null
     });
   }
 
@@ -706,7 +708,8 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
       ...(applied.value.roll.hitchesDone === undefined ? {} : { hitchesDone: applied.value.roll.hitchesDone })
     } : null,
     card: applied.value.card ?? null,
-    actorEntries: applied.value.actorEntries ?? []
+    actorEntries: applied.value.actorEntries ?? [],
+    doom: applied.value.doom ?? null
   });
 }
 

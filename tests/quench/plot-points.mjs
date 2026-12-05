@@ -12,6 +12,7 @@ import {
 } from "../../module/plot-points/accounts.mjs";
 import { rollPpData, settleRollPp, storedLines } from "../../module/plot-points/roll-pp.mjs";
 import PlotPointsApp from "../../module/apps/plot-points-app.mjs";
+import { DOOM_POOL_SETTING, changeDoomPool, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
 import { getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
 import { applyCardChange } from "../../module/dice/card-actions.mjs";
 import { preparePoolRollCardContext } from "../../module/dice/pool-roll-card.mjs";
@@ -244,6 +245,119 @@ export function registerPlotPointsBatch(quench) {
           assert.isTrue((await startPlotPointSession()).ok);
           assert.equal(pc.system.plotPoints, 5);
           assert.equal(getBank(), 6);
+        });
+      });
+
+      describe("doom pool (MOD, DM-01, DM-03 to DM-07)", () => {
+        let config, stored, app, existingLines;
+        const doomLines = () => game.messages.filter(m => m.content.includes("cp-doom-entry"));
+        before(async () => {
+          config = getGameConfig();
+          existingLines = new Set(doomLines().map(m => m.id));
+          stored = game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`) ? getDoomPool() : null;
+        });
+        after(async () => {
+          if ( app ) await app.close();
+          const lines = doomLines().filter(m => !existingLines.has(m.id)).map(m => m.id);
+          if ( lines.length ) await ChatMessage.implementation.deleteDocuments(lines);
+          if ( stored ) await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, stored);
+          else await game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`)?.delete();
+          if ( config ) await setGameConfig(config);
+        });
+
+        /** Clicks a control and waits for the window to render the setting's change. */
+        async function click(selector) {
+          const rendered = new Promise(resolve => Hooks.once("renderPlotPointsApp", resolve));
+          app.element.querySelector(selector).click();
+          await rendered;
+        }
+
+        it("overlapping edits spend the displayed size and refuse a die already spent", async () => {
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6, 10]);
+          const refused = await CONFIG.queries["cortex-prime.changeDoomPool"](
+            { action: "add", size: 12 }, { user: game.users.find(user => !user.isGM) }
+          );
+          assert.deepEqual(refused, { ok: false, code: "GM_REQUIRED" });
+          const [first, second] = await Promise.all([
+            changeDoomPool("spend", { index: 0 }), changeDoomPool("spend", { index: 0 })
+          ]);
+          assert.isTrue(first.ok, first.code);
+          assert.deepEqual(second, { ok: false, code: "DOOM_DIE_NOT_FOUND" });
+          assert.deepEqual(getDoomPool(), [10]);
+        });
+
+        it("keeps the previous pool when the chat record is refused", async () => {
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: true };
+          await setGameConfig(draft);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6]);
+          const count = doomLines().length;
+          const hook = Hooks.on("preCreateChatMessage", message => !message.content.includes("cp-doom-entry"));
+          try {
+            assert.deepEqual(await changeDoomPool("add", { size: 10 }), { ok: false, code: "WRITE_FAILED" });
+            assert.deepEqual(getDoomPool(), [6]);
+            assert.lengthOf(doomLines(), count);
+          } finally {
+            Hooks.off("preCreateChatMessage", hook);
+          }
+        });
+
+        it("DM-10: ends a scene with two selected dice and records the narrated effect", async () => {
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: true };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6, 12, 12]);
+          app = await PlotPointsApp.open();
+          for ( const input of app.element.querySelectorAll('input[name="sceneDie"][value="12"]') ) input.checked = true;
+          const select = app.element.querySelector('[name="sceneEffect"]');
+          select.value = "endScene";
+          select.dispatchEvent(new Event("change"));
+          assert.equal(app.element.querySelector(".cp-doom-guidance").textContent, game.i18n.localize("CORTEX.Doom.Guidance.endScene"));
+          await app.render({ force: true });
+          assert.equal(app.element.querySelector('[name="sceneEffect"]').value, "endScene");
+          assert.lengthOf(app.element.querySelectorAll('input[name="sceneDie"]:checked'), 2);
+          assert.equal(app.element.querySelector(".cp-doom-guidance").textContent, game.i18n.localize("CORTEX.Doom.Guidance.endScene"));
+          const button = app.element.querySelector('[data-action="doomScene"]');
+          const count = doomLines().length;
+          await app.options.actions.doomScene.call(app, new PointerEvent("click"), button);
+          assert.deepEqual(getDoomPool(), [6]);
+          assert.lengthOf(doomLines(), count + 1);
+          assert.include(doomLines().at(-1).content, game.i18n.localize("CORTEX.Doom.Effect.endScene"));
+          assert.include(doomLines().at(-1).content, "d12 d12");
+          await app.render({ force: true });
+          assert.lengthOf(app.element.querySelectorAll('input[name="sceneDie"]:checked'), 0);
+        });
+
+        it("shows no doom pool with the switch off, then adds, steps and spends dice from the window", async () => {
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: false };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, []);
+          app = await PlotPointsApp.open();
+          assert.notExists(app.element.querySelector(".cp-doom-pool"));
+          draft.mods.doomPool = { enabled: true };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          await app.render({ force: true });
+          const before = doomLines().length;
+          app.element.querySelector(".cp-doom-add select").value = "10";
+          await click('[data-action="doomAdd"]');
+          app.element.querySelector(".cp-doom-add select").value = "10";
+          await click('[data-action="doomAdd"]');
+          assert.deepEqual(getDoomPool(), [10, 10]);
+          await click('[data-action="doomStep"][data-index="1"]');
+          assert.deepEqual(getDoomPool(), [10, 12]);
+          assert.notExists(app.element.querySelector('[data-action="doomStep"][data-index="1"]'));
+          app.element.querySelector(".cp-doom-add select").value = "6";
+          await click('[data-action="doomAdd"]');
+          await click('[data-action="doomSpendPp"]');
+          assert.deepEqual(getDoomPool(), [10, 12]);
+          await click('[data-action="doomSpendPp"]');
+          assert.deepEqual(getDoomPool(), [12]);
+          await click('[data-action="doomSpend"][data-index="0"]');
+          assert.deepEqual(getDoomPool(), []);
+          for ( let i = 0; (i < 20) && (doomLines().length - before < 7); i++ ) await new Promise(r => setTimeout(r, 100));
+          assert.equal(doomLines().length - before, 7);
+          assert.include(app.element.querySelector(".cp-doom-dice").textContent, game.i18n.localize("CORTEX.Doom.Empty"));
         });
       });
 
@@ -481,7 +595,10 @@ export function registerPlotPointsBatch(quench) {
           const text = app.element.textContent;
           assert.include(text, "[Quench PP] overview");
           assert.equal(app.element.querySelector(".cp-pp-bank .cp-pp-balance").textContent.trim(), "4");
-          assert.exists(app.element.querySelector(`[data-action="award"][data-actor-id="${pc.id}"]`));
+          const award = app.element.querySelector(`[data-action="award"][data-actor-id="${pc.id}"]`);
+          assert.equal(award.getAttribute("aria-label"), game.i18n.format("CORTEX.PlotPoints.AwardToPc", { name: pc.name }));
+          assert.notEqual(app.element.querySelector('[data-action="bankGain"]').getAttribute("aria-label"),
+            app.element.querySelector('[data-action="bankSpend"]').getAttribute("aria-label"));
         });
 
         it("the sheet's + button awards 1 PP and records it", async () => {

@@ -11,7 +11,8 @@ import {
 import { BANK_SETTING, getBank } from "../../module/plot-points/accounts.mjs";
 import TraitTrackerApp, { knownHolders } from "../../module/apps/trait-tracker-app.mjs";
 import { addTraitToPool, openPoolBuilder } from "../../module/apps/pool-builder.mjs";
-import { GAME_CONFIG_SETTING, getGameConfig } from "../../module/config/settings.mjs";
+import { GAME_CONFIG_SETTING, getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
+import { changeDoomPool, DOOM_POOL_SETTING, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
 import { pcLayoutId } from "../../module/rules/actor-layout.mjs";
 import { poolTraitReport, traitSetById } from "../../module/rules/index.mjs";
 import { postPoolRoll } from "../../module/dice/post-pool-roll.mjs";
@@ -287,6 +288,48 @@ export function registerTraitStoreBatch(quench) {
           const entries = ledgerSince(messages);
           assert.lengthOf(entries, 1);
           assert.equal(entries[0].system.reason, "HITCH_COMPLICATION");
+        });
+      });
+
+      describe("hitches into the doom pool (Doom Pool (MOD), DM-03)", () => {
+        let config, stored;
+        before(() => {
+          config = getGameConfig();
+          stored = game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`) ? getDoomPool() : null;
+        });
+        after(async () => {
+          if ( stored ) await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, stored);
+          else await game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`)?.delete();
+          await setGameConfig(config);
+        });
+
+        it("a single hitch on a d10 adds a d10 to the doom pool and the roller's PP waits for Settle", async () => {
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: true };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [10, 10]);
+          const pc = await createActor("pc", "Ana", { plotPoints: 0 });
+          const message = await rollCard([customDie("d1", 10), customDie("d2", 8), customDie("d3", 6)], [1, 5, 4], pc);
+          const several = await rollCard([customDie("d1", 10), customDie("d2", 8), customDie("d3", 6)], [1, 1, 4], pc);
+          const pending = await sendTraitStoreRequest("activateHitches", {
+            messageId: several.id, allocations: [{ hitchIds: ["d1"], target: { kind: "doom" } }], finish: true
+          });
+          assert.deepEqual(pending, { ok: false, code: "RULING_PENDING" });
+          const [result, edit] = await Promise.all([
+            sendTraitStoreRequest("activateHitches", {
+              messageId: message.id, allocations: [{ hitchIds: ["d1"], target: { kind: "doom" } }], finish: true
+            }),
+            changeDoomPool("add", { size: 6 })
+          ]);
+          assert.isTrue(result.ok, result.code);
+          assert.isTrue(edit.ok, edit.code);
+          assert.deepEqual(getDoomPool(), [6, 10, 10, 10]);
+          assert.equal(message.system.rolled[0].state, "hitch-activated");
+          assert.deepEqual(message.system.pp.otherLines.map(l => l.reason), ["HITCH_DOOM"]);
+          assert.lengthOf(game.messages.filter(m => !messages.has(m.id) && m.content.includes("cp-doom-entry")), 2);
+          await applyCardChange(message, { action: "confirm" });
+          assert.isTrue((await settleRollPp(message)).ok);
+          assert.equal(pc.system.plotPoints, 1);
         });
       });
 

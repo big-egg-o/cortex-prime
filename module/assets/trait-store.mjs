@@ -25,7 +25,9 @@ import { holdsPlotPoints, ledgerEntryData } from "../plot-points/accounts.mjs";
 import { ACT_THROUGH_FLAG, ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitFacts } from "./card-traits.mjs";
 import { TRAIT_SET_MARKS, markedTraitSets } from "../rules/game-config.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
-import { getGameConfig, settingOperation } from "../config/world-settings.mjs";
+import { getGameConfig, queueWorldChange, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
+import { modEnabled } from "../rules/mods.mjs";
+import { DOOM_POOL_SETTING, doomText, getDoomPool } from "../plot-points/doom-pool.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
@@ -122,9 +124,6 @@ export function notifyTraitStoreResult(result) {
 /** The flag that marks a roll card whose hitch choice is finished (rule 18). */
 export const HITCHES_DONE_FLAG = "hitchesDone";
 
-/** The tail of the GM's queue: store requests run one after another. */
-let queue = Promise.resolve();
-
 /**
  * The GM side's query handler. Requests run one at a time, so each sees the previous write. It
  * never throws: a failure becomes WRITE_FAILED or REQUEST_FAILED, with the error in the console.
@@ -133,9 +132,7 @@ let queue = Promise.resolve();
  * @returns {Promise<{ok: boolean, code?: string, value?: object}>}
  */
 export function handleTraitStoreQuery(request, { user }) {
-  const run = queue.then(() => processRequest(request, user));
-  queue = run.catch(() => {});
-  return run.catch(err => {
+  return queueWorldChange(() => processRequest(request, user)).catch(err => {
     console.error(err);
     return fail("REQUEST_FAILED");
   });
@@ -255,7 +252,8 @@ function readRoll(request, user) {
       settled: source.pp?.settled === true,
       usedD4Ids: usedD4ComplicationIds(source.pool, rollerKeyOf(message)),
       payerKey: payerActor?.uuid ?? null,
-      senderOwnsCard: message.canUserModify(user, "update")
+      senderOwnsCard: message.canUserModify(user, "update"),
+      doom: modEnabled(getGameConfig(), "doomPool") ? getDoomPool() : null
     }
   };
 }
@@ -311,7 +309,7 @@ export function actorFromKey(key) {
  * @returns {Promise<{ok: boolean, code?: string, value?: object}>}
  */
 async function processRequest(request, user) {
-  if ( !game.user.isGM ) return fail("GM_REQUIRED");
+  if ( !game.users.activeGM?.isSelf ) return fail("GM_REQUIRED");
   const store = getTraitStore();
   const roll = readRoll(request, user);
   const card = readCard(request, user);
@@ -333,15 +331,15 @@ async function processRequest(request, user) {
     sender: { userId: user.id, isGM: user.isGM }, request, store, actors, roll: roll?.facts ?? null, card: card?.facts ?? null
   });
   if ( !result.ok ) return result;
-  const { store: next, payment, removedIds, replayed, warnings, changes, takenOut, actorEntries } = result.value;
+  const { store: next, payment, removedIds, replayed, warnings, changes, takenOut, actorEntries, doom } = result.value;
   if ( replayed ) return { ok: true, value: { revision: next.revision, removedIds, replayed, warnings } };
   try {
     let cardUpdate = null;
     if ( result.value.roll ) cardUpdate = rollCardUpdate(roll, result.value.roll);
     else if ( result.value.card ) cardUpdate = contestCardUpdate(card, result.value.card);
     const messageRef = roll?.message.id ?? card?.message.id ?? null;
-    const written = (payment || cardUpdate || actorEntries.length)
-      ? await writeBatch(next, payment, actorDocs, cardUpdate, messageRef, actorEntries)
+    const written = (payment || cardUpdate || actorEntries.length || doom)
+      ? await writeBatch(next, payment, actorDocs, cardUpdate, messageRef, actorEntries, doom)
       : await writeStore(next);
     if ( !written ) return fail("WRITE_FAILED");
   }
@@ -396,8 +394,16 @@ async function writeStore(store) {
  * @param {import("../rules/trait-store.mjs").ActorEntryChange[]} [actorEntries] - entries of marked sets
  * @returns {Promise<boolean>} whether every operation came back written
  */
-async function writeBatch(store, payment, actorDocs, cardUpdate, messageRef, actorEntries = []) {
+async function writeBatch(store, payment, actorDocs, cardUpdate, messageRef, actorEntries = [], doom = null) {
   const operations = [settingOperation(TRAIT_STORE_SETTING, storeSource(store))];
+  if ( doom ) {
+    operations.push(settingOperation(DOOM_POOL_SETTING, doom));
+    const text = game.i18n.format("CORTEX.Doom.Log.FromHitch", { pool: doomText(doom) });
+    operations.push({ action: "create", documentName: "ChatMessage", data: [{
+      content: `<p class="cp-doom-entry">${foundry.utils.escapeHTML(text)}</p>`,
+      speaker: { alias: game.i18n.localize("CORTEX.Doom.Title") }
+    }] });
+  }
   // One update per actor: its marked sets' entries and its balance together.
   const actorUpdates = new Map();
   const updateOf = key => {
@@ -442,6 +448,5 @@ async function writeBatch(store, payment, actorDocs, cardUpdate, messageRef, act
     });
   }
   if ( cardUpdate ) operations.push({ action: "update", documentName: "ChatMessage", updates: [cardUpdate] });
-  const results = await foundry.documents.modifyBatch(operations);
-  return Array.isArray(results) && (results.length === operations.length) && results.every(r => r?.length === 1);
+  return writeCompleteBatch(operations);
 }

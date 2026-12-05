@@ -7,6 +7,9 @@
 
 import { getGameConfig } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
+import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
+import { DOOM_SCENE_SPENDS } from "../rules/doom-pool.mjs";
+import { DIE_SIZES } from "../rules/types.mjs";
 import { changePlotPoints, getBank, holdsPlotPoints, sessionCharacters, sessionPlayers, startPlotPointSession } from "../plot-points/accounts.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -14,6 +17,8 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 /** Shows a refused change as a notification. */
 function report(result) {
   if ( result.ok ) return;
+  const doomKey = `CORTEX.Doom.Errors.${result.code}`;
+  if ( game.i18n.has(doomKey) ) return ui.notifications.warn(game.i18n.localize(doomKey));
   const key = `CORTEX.PlotPoints.Errors.${result.code}`;
   ui.notifications.warn(game.i18n.has(key) ? game.i18n.localize(key) : result.code);
 }
@@ -37,7 +42,24 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
       adjustDown: (_e, t) => changePlotPoints({
         account: { kind: "actor", actorId: t.dataset.actorId }, delta: -1, reason: "GM_ADJUST"
       }).then(report),
-      startSession: () => startPlotPointSession().then(report)
+      startSession: () => startPlotPointSession().then(report),
+      doomAdd: (_e, t) => changeDoomPool("add", {
+        size: Number(t.closest(".cp-doom-add")?.querySelector("select")?.value)
+      }).then(report),
+      doomScene: async (_e, target) => {
+        if ( target.disabled ) return;
+        target.disabled = true;
+        const panel = target.closest(".cp-doom-pool");
+        const selected = Array.from(panel.querySelectorAll('input[name="sceneDie"]:checked'), input => Number(input.value));
+        try {
+          report(await changeDoomPool("scene", { effect: panel.querySelector('[name="sceneEffect"]').value, selected }));
+        } finally {
+          target.disabled = false;
+        }
+      },
+      doomStep: (_e, t) => changeDoomPool("step", { size: Number(t.closest(".cp-doom-die").dataset.size) }).then(report),
+      doomSpend: (_e, t) => changeDoomPool("spend", { size: Number(t.closest(".cp-doom-die").dataset.size) }).then(report),
+      doomSpendPp: () => changeDoomPool("spendPp").then(report)
     }
   };
 
@@ -54,7 +76,35 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
       .sort((a, b) => (b.assigned - a.assigned) || a.name.localeCompare(b.name));
     const hint = modEnabled(getGameConfig(), "startingPlotPoints")
       ? "CORTEX.PlotPoints.AdditiveSessionHint" : "CORTEX.PlotPoints.StartSessionHint";
-    return Object.assign(context, { bank: getBank(), pcs, sessionHint: game.i18n.format(hint, { playerCount: players.length }) });
+    const doom = modEnabled(getGameConfig(), "doomPool") ? {
+      dice: getDoomPool().map((size, index) => ({ size, index, canStep: size < 12 })),
+      effects: DOOM_SCENE_SPENDS.map(id => ({ id, label: game.i18n.localize(`CORTEX.Doom.Effect.${id}`), hint: game.i18n.localize(`CORTEX.Doom.Guidance.${id}`) })),
+      sizes: DIE_SIZES.map(size => ({ size, selected: size === 6 }))
+    } : null;
+    return Object.assign(context, {
+      bank: getBank(), pcs, doom, sessionHint: game.i18n.format(hint, { playerCount: players.length })
+    });
+  }
+
+  /** Keep a pending scene spend through balance refreshes while the displayed pool still matches. */
+  _preSyncPartState(partId, next, prior, state) {
+    super._preSyncPartState(partId, next, prior, state);
+    const dice = [...next.querySelectorAll('input[name="sceneDie"]')];
+    const previous = [...prior.querySelectorAll('input[name="sceneDie"]')];
+    if ( !dice.length || dice.length !== previous.length || dice.some((die, i) => die.value !== previous[i].value) ) return;
+    for ( const [i, die] of dice.entries() ) die.checked = previous[i].checked;
+    const select = next.querySelector('[name="sceneEffect"]');
+    select.value = prior.querySelector('[name="sceneEffect"]').value;
+    next.querySelector(".cp-doom-guidance").textContent = select.selectedOptions[0].dataset.hint;
+  }
+
+  /** Show the suggested die size for the chosen effect beside the selector. */
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    const select = this.element.querySelector('[name="sceneEffect"]');
+    select?.addEventListener("change", () => {
+      this.element.querySelector(".cp-doom-guidance").textContent = select.selectedOptions[0].dataset.hint;
+    });
   }
 
   /** Renders the open window again after any balance changed. */
