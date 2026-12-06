@@ -323,6 +323,41 @@ export function registerCharacterSheetBatch(quench) {
           assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
         });
 
+        it("the GM reinstates a PC who is out of the game, after confirming (Trauma, p. 41)", async () => {
+          let config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", newId);
+          config = addHarmTrack(config, "trauma", "Fatigue", newId);
+          const [stress, trauma] = config.traitSets.slice(-2);
+          await storeConfig(config);
+          const { system } = pcSystem();
+          system.traits[stress.id] = { entries: [{ id: newId(), defId: stress.traits[0].id, name: "Fatigue", dice: [12], takenOut: true }] };
+          system.traits[trauma.id] = { entries: [{ id: newId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [12], takenOut: true }] };
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Reinstate", type: "pc", system, flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const sheet = await openSheet(actor);
+          const dialog = foundry.applications.api.DialogV2;
+          const original = dialog.confirm;
+          try {
+            assert.exists(sheet.element.querySelector('[data-action="reinstatePc"]'));
+            dialog.confirm = async () => false;
+            sheet.element.querySelector('[data-action="reinstatePc"]').click();
+            await new Promise(resolve => setTimeout(resolve, 200));
+            assert.isTrue(storedSystem(actor).traits[trauma.id].entries[0].takenOut);
+            dialog.confirm = async () => true;
+            const rendered = nextRender(sheet);
+            sheet.element.querySelector('[data-action="reinstatePc"]').click();
+            await rendered;
+          } finally {
+            dialog.confirm = original;
+          }
+          const stored = storedSystem(actor).traits;
+          assert.notProperty(stored[trauma.id].entries[0], "takenOut");
+          assert.deepEqual(stored[trauma.id].entries[0].dice, [12]);
+          assert.isTrue(stored[stress.id].entries[0].takenOut);
+          assert.notExists(sheet.element.querySelector('[data-action="reinstatePc"]'));
+          assert.exists(sheet.element.querySelector('[data-action="endStressedOut"]'));
+        });
+
         it("records recovery tests on stress and trauma from the sheet (pp. 40–41; RQ-062 A)", async () => {
           let config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", newId);
           config = addHarmTrack(config, "trauma", "Fatigue", newId);

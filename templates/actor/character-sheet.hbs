@@ -48,7 +48,8 @@
     {{#if notice}}<p class="notification info">{{ notice }}</p>{{/if}}
 
     {{#if harmNotice}}<p class="notification warning cp-harm-notice">{{ harmNotice }}
-      {{#if canEndStressedOut}}<button type="button" data-action="endStressedOut">{{localize "CORTEX.Sheet.Stress.EndStressedOut"}}</button>{{/if}}</p>{{/if}}
+      {{#if canEndStressedOut}}<button type="button" data-action="endStressedOut">{{localize "CORTEX.Sheet.Stress.EndStressedOut"}}</button>{{/if}}
+      {{#if canReinstate}}<button type="button" data-action="reinstatePc">{{localize "CORTEX.Sheet.Stress.Reinstate"}}</button>{{/if}}</p>{{/if}}
     {{#if canRest}}<button type="button" data-action="restPc">{{localize "CORTEX.Sheet.Rest"}}</button>{{/if}}
     {{#if blockChoices.length}}
     <div class="cp-block-tools">

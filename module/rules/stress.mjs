@@ -299,6 +299,32 @@ function stressType(config, system, setId, typeId) {
   return ok({ set, def, entry, stored });
 }
 
+/**
+ * Partial actor update that takes a PC back out of "out of the game" (Trauma, p. 41). The rule makes
+ * that state permanent, so this is a table correction for a mistaken click, not a game effect: only
+ * the out-of-the-game mark on trauma is cleared. Every rating is kept, so the PC is left stressed
+ * out (the GM can step the trauma down in edit mode, or use "Back for a new scene" for the scene).
+ * Nothing changes unless Stress and Trauma are both on and a trauma type is marked.
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {object} system - the actor's system data
+ * @returns {import("./types.mjs").EngineResult<object>} traits patch keyed by trait set id
+ */
+export function reinstateChanges(config, system) {
+  const traits = {};
+  if ( !modEnabled(config, "stress") || !modEnabled(config, "trauma") ) return ok(traits);
+  for ( const set of trackSets(config, system, "trauma") ) {
+    const stored = system.traits[set.id]?.entries ?? [];
+    const entries = stored.map(entry => {
+      if ( !entry.takenOut || !visibleEntry(set, entry) ) return entry;
+      const rest = { ...entry };
+      delete rest.takenOut;
+      return rest;
+    });
+    if ( entries.some((entry, i) => entry !== stored[i]) ) traits[set.id] = { entries };
+  }
+  return ok(traits);
+}
+
 /** Partial actor update that brings a stressed-out PC back for a new scene; ratings are kept. */
 export function endStressedOutChanges(config, system) {
   const traits = {};

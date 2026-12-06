@@ -399,6 +399,8 @@
         "NowOutOfGame": "{name}'s trauma went past d12: out of the game.",
         "ToTrauma": "{name} is stressed out, so the stress went to trauma: now d{die}.",
         "EndStressedOut": "Back for a new scene",
+        "Reinstate": "Reinstate this PC",
+        "ReinstateConfirm": "Out of the game is permanent under the Trauma rules. Reinstate {name} only to fix a mistake: this clears the out-of-the-game mark and keeps every rating, so adjust the trauma in edit mode afterwards. Continue?",
         "Push": "Push",
         "PushType": "Push {type} into your dice pool for 1 PP; it steps up after the roll",
         "PushStepped": "{name}'s pushed stress stepped up to d{die}.",
