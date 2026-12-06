@@ -35,6 +35,20 @@ export function doomAdd(dice, size) {
 }
 
 /**
+ * The doom die sizes a hitch could step up (RQ-066 A): not a d12, and none smaller than the
+ * smallest hitch still open, because the die that acts is the largest hitch chosen and a smaller
+ * die can never be stepped by it.
+ * @param {number[]} dice - the pool
+ * @param {number[]} hitchSizes - the open hitches' die sizes
+ * @returns {number[]} distinct sizes, smallest first
+ */
+export function doomStepSizes(dice, hitchSizes) {
+  if ( !doomPoolWellFormed(dice) || !Array.isArray(hitchSizes) || !hitchSizes.length ) return [];
+  const least = Math.min(...hitchSizes);
+  return sorted([...new Set(dice)]).filter(size => (size < 12) && (size >= least));
+}
+
+/**
  * The pool with the die at `index` stepped up once (p. 32). A d12 doom die can't be stepped up
  * (RQ-006). Which doom dice a hitch may step is doomFromHitch's check (RQ-066).
  * @param {number[]} dice

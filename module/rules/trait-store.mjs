@@ -531,6 +531,7 @@ function signatureEntry(facts, entryId) {
  * rest or refuses the whole request.
  */
 function applyConsequence(payload, traits, actors, card) {
+  if ( card.closed === true ) return fail("CARD_CLOSED");
   if ( !Array.isArray(payload.items) ) return fail("INVALID_INPUT");
   if ( payload.items.some(item => isPlainObject(item) && card.appliedKeys.includes(item.key)) ) return fail("CONSEQUENCE_APPLIED");
   const open = card.offered.filter(o => !card.appliedKeys.includes(o.key));
@@ -580,6 +581,7 @@ function applyConsequence(payload, traits, actors, card) {
  * winner's die not used against the loser, origin "effect". Each die makes one asset. No lines.
  */
 function createEffectAsset(payload, traits, actors, card) {
+  if ( card.closed === true ) return fail("CARD_CLOSED");
   const origins = card.type === "test" ? ["effect", "clue"] : ["effect"];
   if ( !origins.includes(payload.origin) || (typeof payload.effectId !== "string") ) return fail("INVALID_INPUT");
   if ( !card.assetHolderKey ) return fail("ACTOR_NOT_FOUND");

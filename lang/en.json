@@ -12,8 +12,8 @@
       "ResetSuggestion": "Reset to suggestion",
       "Increase": "Increase",
       "Decrease": "Decrease",
-      "ExtraResultsPaid": "Extra Results Paid (temp)",
-      "ExtraEffectDicePaid": "Extra Effect Dice Paid (temp)",
+      "ExtraResultsPaid": "Extra results paid",
+      "ExtraEffectDicePaid": "Extra effect dice paid",
       "Confirm": "Confirm",
       "StepUp": "Step up",
       "StepDown": "Step down",
@@ -300,6 +300,10 @@
           "StayIn": {
             "Title": "Stay in",
             "Text": "Pay 1 PP to stay in and take the complication instead? This can't be undone."
+          },
+          "StayInStress": {
+            "Title": "Take stress instead",
+            "Text": "Take stress instead of being taken out? No PP is spent. This can't be undone."
           }
         }
       },
@@ -953,7 +957,7 @@
         "EFFECT_DIE_NOT_FOUND": "No effect die on this card can make an asset.",
         "ASSET_NAME_REQUIRED": "Give the new asset a name.",
         "STEP_UP_NOT_OFFERED": "That complication can only be new.",
-        "CARD_CLOSED": "This test or contest takes no more rolls.",
+        "CARD_CLOSED": "This card is closed, so nothing on it can be changed.",
         "ALREADY_ACTING_THROUGH": "That side already acts through its complication here.",
         "NOT_TAKEN_OUT_BY_COMPLICATION": "That character isn't taken out by a complication.",
         "NOT_A_CLUE_ASSET": "Only a clue asset can be handed over.",
@@ -998,7 +1002,7 @@
         "Apply": "Apply complications",
         "Give": "Give it",
         "Hint": "Each one is a new complication unless you step up one the character has that is at least as large.",
-        "Applied": "Complications from this card were given.",
+        "Applied": "Consequences from this card were given.",
         "Stress": "Stress: {name} (now {die})"
       },
       "EffectAsset": {
@@ -1054,8 +1058,8 @@
       }
     },
     "Retire": {
-      "Converted": "Converted {count} classic characters into PCs or GMCs.",
-      "Failed": "{count} classic characters could not be converted. See the console."
+      "Converted": "Classic characters converted into PCs or GMCs: {count}.",
+      "Failed": "Classic characters that could not be converted: {count}. See the console."
     }
   },
   "TYPES": {

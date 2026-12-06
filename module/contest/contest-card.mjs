@@ -381,7 +381,7 @@ async function onCardClick(message, target) {
     case "choose-overflow":
       return sendCardAction(message, action, kind === "leftover" ? { effectId, kind, dieId } : { effectId, kind });
     case "stay-in": {
-      if ( !(await confirmed("StayIn")) ) return null;
+      if ( !(await confirmed(target.closest(".cp-pp-stay-in")?.dataset.stress === "true" ? "StayInStress" : "StayIn")) ) return null;
       return sendCardAction(message, action, stayInAnswers(target.closest(".cp-pp-stay-in")));
     }
     case "consequence-apply": return openConsequenceDialog(message);

@@ -497,6 +497,17 @@ describe("consequences and assets from effect dice on the test and contest card 
     expect(made.store.traits.at(-1)).toMatchObject({ name: "Lost the Trail", dice: [6], origin: "contest", holder: holder(GUARD_1) });
   });
 
+  it("a closed card gives no complications and makes no asset", () => {
+    const store = run(GM, addComplication("Exhausted", GUARD_1, 6)).value.store;
+    const card = cardFacts({ offered: [{ key: "c0", size: 6, cause: "contest", required: true }], closed: true });
+    expect(run(GM, request("applyConsequence", {
+      messageId: "msg", items: [{ key: "c0", target: { kind: "new", id: id("Lost the Trail"), name: "Lost the Trail" } }]
+    }, 1), store, ACTORS, null, card)).toEqual(refused("CARD_CLOSED"));
+    expect(run(GM, request("createEffectAsset", {
+      messageId: "msg", effectId: "e1", id: id("Bug"), name: "Bug", origin: "effect"
+    }, 1), store, ACTORS, null, card)).toEqual(refused("CARD_CLOSED"));
+  });
+
   it("a stay-in recorded after the contest's complications were given adds only its own (rule 23)", () => {
     const card = cardFacts({
       offered: [{ key: "stayIn:e1", size: 10, cause: "stayIn", required: true }, { key: "contest:e2", size: 8, cause: "contest", required: true }],

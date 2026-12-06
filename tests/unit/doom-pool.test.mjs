@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DOOM_START, DOOM_KIND, doomAdd, doomFromHitch, doomPoolChoices, doomPoolWellFormed, doomSceneSpend, doomSpend,
-  doomSpendForContest, doomSpendForPlotPoint, doomStart, doomStepUp, parseDoomDice
+  doomSpendForContest, doomSpendForPlotPoint, doomStart, doomStepSizes, doomStepUp, parseDoomDice
 } from "../../module/rules/doom-pool.mjs";
 
 describe("Doom Pool (MOD, Handbook p. 32)", () => {
@@ -131,5 +131,15 @@ describe("doom rolls (Doom Pool, MOD, p. 32, rules 6 and 7; RQ-068 A)", () => {
     expect(doomSpendForContest([6, 10], pool)).toEqual({ ok: false, code: "DOOM_DIE_NOT_FOUND" });
     expect(doomSpendForContest([6], [{ size: 6, source: { kind: "trait" } }])).toEqual({ ok: true, value: { dice: [6], spent: [] } });
     expect(doomSpendForContest([3], pool)).toEqual({ ok: false, code: "INVALID_DOOM_POOL" });
+  });
+});
+
+describe("doomStepSizes (RQ-066 A)", () => {
+  it("offers pool dice from the smallest open hitch up, never a d12, each size once", () => {
+    expect(doomStepSizes([6, 8, 8, 12], [8])).toEqual([8]);
+    expect(doomStepSizes([12, 4, 10, 6], [6, 10])).toEqual([6, 10]);
+    expect(doomStepSizes([6], [8])).toEqual([]);
+    expect(doomStepSizes([6, 8], [])).toEqual([]);
+    expect(doomStepSizes([7], [6])).toEqual([]);
   });
 });
