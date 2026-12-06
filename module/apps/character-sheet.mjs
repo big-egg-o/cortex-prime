@@ -60,7 +60,7 @@ import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLO
 import { modEnabled } from "../rules/mods.mjs";
 import { changeHighlights, highlightGroups } from "../rules/highlights.mjs";
 import { roleGuidance } from "../rules/roles.mjs";
-import { endStressedOutChanges, harmStatus, recoverTrackChanges, restStressChanges, takeStressChanges } from "../rules/stress.mjs";
+import { endStressedOutChanges, harmStatus, recoverTrackChanges, reinstateChanges, restStressChanges, takeStressChanges } from "../rules/stress.mjs";
 import { specialtyMode } from "../rules/specialties.mjs";
 import { checkCharacterUpdate } from "../rules/traits.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
@@ -104,6 +104,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       pushStress: CharacterSheet.#onPushStress,
       recoverTrack: CharacterSheet.#onRecoverTrack,
       endStressedOut: CharacterSheet.#onEndStressedOut,
+      reinstatePc: CharacterSheet.#onReinstatePc,
       saveHighlights: CharacterSheet.#onHighlights,
       applyHighlights: CharacterSheet.#onHighlights,
       addBlock: CharacterSheet.#onAddBlock,
@@ -410,6 +411,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       harmNotice: harm.outOfGame ? i18n.localize("CORTEX.Sheet.Stress.OutOfGame")
         : harm.stressedOut ? i18n.localize("CORTEX.Sheet.Stress.StressedOut") : null,
       canEndStressedOut: canHarm && harm.stressedOut && !harm.outOfGame,
+      canReinstate: canHarm && harm.outOfGame,
       pc: this.actor.type === "pc", plotPoints: system.plotPoints,
       ppGainLabel: i18n.localize(game.user.isGM ? "CORTEX.PlotPoints.Award" : "CORTEX.PlotPoints.RecordGain"),
       ppSpendLabel: i18n.localize(game.user.isGM ? "CORTEX.PlotPoints.Adjust" : "CORTEX.PlotPoints.RecordSpend"),
@@ -712,6 +714,27 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
     const change = endStressedOutChanges(getGameConfig(), this.actor.system.toObject());
     if ( Object.keys(change.value).length ) await this.#writeSystem({ traits: change.value });
+  }
+
+  /**
+   * The GM undoes "out of the game" after a mistaken click. The state is permanent by the rules
+   * (Trauma, p. 41), so this asks first and only clears the mark; ratings are kept.
+   */
+  static async #onReinstatePc(_event, target) {
+    if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
+    target.disabled = true;
+    try {
+      const confirmed = await foundry.applications.api.DialogV2.confirm({
+        window: { title: "CORTEX.Sheet.Stress.Reinstate" },
+        content: game.i18n.format("CORTEX.Sheet.Stress.ReinstateConfirm", { name: foundry.utils.escapeHTML(this.actor.name) })
+      });
+      if ( !confirmed ) return;
+      const change = reinstateChanges(getGameConfig(), this.actor.system.toObject());
+      if ( !change.ok ) return this.#refuse(change.code);
+      if ( Object.keys(change.value).length ) await this.#writeSystem({ traits: change.value });
+    } finally {
+      target.disabled = false;
+    }
   }
 
   /** Save a pair from the row, or apply its stored pair to the PC in one actor update. */

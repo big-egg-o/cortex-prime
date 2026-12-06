@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import {
-  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
+  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -111,6 +111,37 @@ describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
     const after = apply(make(12), gone.value.traits);
     expect(harmStatus(config, after).outOfGame).toBe(true);
     expect(takeStressChanges(config, after, { setId: stress.id, typeId, incoming: 4 }, makeId)).toEqual({ ok: false, code: "OUT_OF_GAME" });
+  });
+
+  it("reinstating clears only the out-of-the-game mark and keeps every rating", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const retired = { id: makeId(), defId: makeId(), dice: [12], takenOut: true };
+    const out = apply(system, {
+      [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12], takenOut: true }] },
+      [trauma.id]: { entries: [{ id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [12], takenOut: true }, retired] }
+    });
+    expect(harmStatus(config, out)).toEqual({ stressedOut: true, outOfGame: true });
+    const change = reinstateChanges(config, out);
+    expect(change.ok).toBe(true);
+    expect(Object.keys(change.value)).toEqual([trauma.id]);
+    const back = apply(out, change.value);
+    expect(back.traits[trauma.id].entries[0]).toEqual({ id: out.traits[trauma.id].entries[0].id, defId: trauma.traits[0].id, name: "Fatigue", dice: [12] });
+    expect(back.traits[trauma.id].entries[1]).toEqual(retired);
+    expect(back.traits[stress.id]).toBe(out.traits[stress.id]);
+    expect(harmStatus(config, back)).toEqual({ stressedOut: true, outOfGame: false });
+    expect(reinstateChanges(config, back).value).toEqual({});
+    // Stress works again; one more stress still goes to the trauma die (RQ-069 A).
+    expect(takeStressChanges(config, back, { setId: stress.id, typeId, incoming: 4 }, makeId).ok).toBe(true);
+  });
+
+  it("reinstating does nothing when the Stress or Trauma switch is off", () => {
+    const { config, trauma, system, makeId } = harm();
+    const out = apply(system, { [trauma.id]: { entries: [{ id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [12], takenOut: true }] } });
+    config.mods.trauma = { enabled: false };
+    expect(reinstateChanges(config, out).value).toEqual({});
+    config.mods.trauma = { enabled: true };
+    config.mods.stress = { enabled: false };
+    expect(reinstateChanges(config, out).value).toEqual({});
   });
 
   it("more stress on a stressed-out PC changes nothing until the PC has trauma (p. 40)", () => {
