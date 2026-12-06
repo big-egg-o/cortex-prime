@@ -22,7 +22,7 @@ describe("PP_REASONS (Plot Points spec, implementation notes)", () => {
   it("maps each reason to its direction", () => {
     expect(PP_REASONS).toEqual({
       HINDER: "gain", D4_COMPLICATION: "gain", SFX_GAIN: "gain", HITCH_COMPLICATION: "gain", HITCH_DOOM: "gain",
-      HITCH_PUSHED_STRESS: "gain", GIVE_IN: "gain", AWARD: "gain", SESSION_START: "gain",
+      HITCH_PUSHED_STRESS: "gain", D4_STRESS: "gain", GIVE_IN: "gain", AWARD: "gain", SESSION_START: "gain",
       EXTRA_TRAIT: "spend", EXTRA_RESULT: "spend", EXTRA_EFFECT_DIE: "spend", SFX_SPEND: "spend", PUSH_STRESS: "spend",
       STAY_IN: "spend",
       GM_ADJUST: "adjust",

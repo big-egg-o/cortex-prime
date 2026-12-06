@@ -12,6 +12,7 @@ import { BANK_SETTING, getBank } from "../../module/plot-points/accounts.mjs";
 import TraitTrackerApp, { knownHolders } from "../../module/apps/trait-tracker-app.mjs";
 import { addTraitToPool, openPoolBuilder, pushStressToPool } from "../../module/apps/pool-builder.mjs";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
+import { stressPoolChoices } from "../../module/rules/stress.mjs";
 import { GAME_CONFIG_SETTING, getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
 import { changeDoomPool, DOOM_POOL_SETTING, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
 import { pcLayoutId } from "../../module/rules/actor-layout.mjs";
@@ -378,6 +379,44 @@ export function registerTraitStoreBatch(quench) {
             assert.equal(result.value.pushedStress.stressedOut, true);
           } finally {
             await builder.close();
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+          }
+        });
+      });
+
+      describe("stress in a roll (Stress, MOD, p. 39; RQ-059)", () => {
+        it("offers another PC's stress to the pool, flags a second type, and pays the roller for their own d4", async () => {
+          const config = getGameConfig();
+          const withStress = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID(16));
+          const stress = withStress.traitSets.at(-1);
+          stress.traits.push({ ...stress.traits[0], id: foundry.utils.randomID(16), name: "Fear" });
+          const [fatigueId, fearId] = stress.traits.map(t => t.id);
+          await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, withStress);
+          const builder = await openPoolBuilder();
+          try {
+            const entry = (defId, die) => ({ id: foundry.utils.randomID(16), defId, dice: [die] });
+            const hurt = await createActor("pc", "Bea", { traits: { [stress.id]: { entries: [entry(fatigueId, 8), entry(fearId, 6)] } } });
+            await game.user.unsetFlag(SYSTEM_ID, "pool");
+            await builder.render({ force: true });
+            const fatigue = `${hurt.uuid}#${fatigueId}`;
+            assert.isOk(builder.element.querySelector(`[data-action="addTemporaryTrait"][data-trait-id="${fatigue}"]`));
+            assert.isTrue(await builder.addTemporaryTrait(fatigue));
+            assert.isFalse(await builder.addTemporaryTrait(fatigue), "once per type");
+            assert.isTrue(await builder.addTemporaryTrait(`${hurt.uuid}#${fearId}`));
+            const card = await builder.rollPool([5, 3]);
+            assert.deepEqual(card.system.rolled.map(d => d.source.kind), ["stress", "stress"]);
+            const second = card.system.pp.poolWarnings.find(w => w.code === "SECOND_STRESS_TYPE");
+            assert.isOk(second, JSON.stringify(card.system.pp.poolWarnings));
+            assert.include(second, { label: `${hurt.name}: Fear`, actorId: hurt.uuid });
+            await game.user.unsetFlag(SYSTEM_ID, "pool");
+
+            const own = await createActor("pc", "Cal", { plotPoints: 0, traits: { [stress.id]: { entries: [entry(fatigueId, 4)] } } });
+            const mine = stressPoolChoices(withStress,
+              [{ actorKey: own.uuid, name: own.name, system: own.system.toObject() }], own.uuid);
+            assert.deepEqual(mine.map(c => [c.group, c.size, c.d4Gain]), [["own", 4, true]]);
+          } finally {
+            await builder.close();
+            await game.user.unsetFlag(SYSTEM_ID, "pool");
             await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
           }
         });

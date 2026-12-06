@@ -26,6 +26,7 @@ export const PP_REASONS = Object.freeze({
   HITCH_COMPLICATION: "gain",
   HITCH_DOOM: "gain",
   HITCH_PUSHED_STRESS: "gain",
+  D4_STRESS: "gain",
   GIVE_IN: "gain",
   AWARD: "gain",
   SESSION_START: "gain",
@@ -42,7 +43,7 @@ export const PP_REASONS = Object.freeze({
 /** The reasons a roll's lines may carry: the pool, the roll card, and gains other specs add (P10). */
 export const ROLL_REASONS = Object.freeze([
   "HINDER", "D4_COMPLICATION", "SFX_GAIN", "HITCH_COMPLICATION", "HITCH_DOOM", "EXTRA_TRAIT", "EXTRA_RESULT", "EXTRA_EFFECT_DIE",
-  "SFX_SPEND", "PUSH_STRESS", "HITCH_PUSHED_STRESS"
+  "SFX_SPEND", "PUSH_STRESS", "HITCH_PUSHED_STRESS", "D4_STRESS"
 ]);
 
 /** How a character who would be taken out can stay in: their own PP, or the bank for a GMC (RQ-042). */
@@ -241,8 +242,10 @@ function gainOf(entry) {
  * and a usable D4_COMPLICATION gain for each d4 complication the roller holds (RQ-039, RQ-040).
  * Any other d4 complication earns nothing and warns D4_COMPLICATION_NOT_OWN. A pushed stress die
  * (Pushing Stress, MOD, p. 40) costs its roller a PUSH_STRESS spend; one that isn't the roller's own
- * warns PUSHED_STRESS_NOT_OWN, and for the bank it warns BANK_SPEND_NOT_LISTED. Unpriced traits
- * (RQ-030) give no line.
+ * warns PUSHED_STRESS_NOT_OWN, and for the bank it warns BANK_SPEND_NOT_LISTED. A PC's stress die
+ * (Stress, MOD, p. 39; RQ-059): the roller's own d4 is a usable D4_STRESS gain, another's d4 warns
+ * D4_STRESS_NOT_OWN, and a second stress type of the same PC warns SECOND_STRESS_TYPE (the GM pays
+ * that player 1 PP for it). Unpriced traits (RQ-030) give no line.
  *
  * Check order: (1) entries is an array of plain objects with a size in DIE_SIZES and a plain
  * source whose kind and label are non-empty strings and whose actorId and traitId are absent or
@@ -288,6 +291,7 @@ export function poolPpFacts(input) {
 
   const lines = [];
   const warnings = [];
+  const stressTypesOf = new Map();
   for ( const { setId, count } of traitCost?.extraTraits ?? [] ) {
     if ( payer.kind === "actor" ) lines.push({ reason: "EXTRA_TRAIT", direction: "spend", amount: count, sourceId: setId });
     else warnings.push({ code: "BANK_SPEND_NOT_LISTED", setId, count });
@@ -306,6 +310,19 @@ export function poolPpFacts(input) {
       if ( (rollerActorId === null) || (source.actorId !== rollerActorId) ) warnings.push({ code: "PUSHED_STRESS_NOT_OWN", label: source.label });
       else if ( payer.kind !== "actor" ) warnings.push({ code: "BANK_SPEND_NOT_LISTED", label: source.label, count: 1 });
       else lines.push({ reason: "PUSH_STRESS", direction: "spend", amount: 1, label: source.label, sourceId: source.traitId });
+      continue;
+    }
+    if ( source.kind === "stress" ) {
+      const own = (rollerActorId !== null) && (source.actorId === rollerActorId);
+      if ( entry.size === 4 ) {
+        if ( own ) lines.push({ reason: "D4_STRESS", direction: "gain", amount: 1, label: source.label, usableThisRoll: true });
+        else warnings.push({ code: "D4_STRESS_NOT_OWN", label: source.label });
+        continue;
+      }
+      const types = stressTypesOf.get(source.actorId) ?? new Set();
+      if ( !types.has(source.traitId) && types.size ) warnings.push({ code: "SECOND_STRESS_TYPE", label: source.label, actorId: source.actorId });
+      types.add(source.traitId);
+      stressTypesOf.set(source.actorId, types);
       continue;
     }
     if ( (source.kind !== "complication") || (entry.size !== 4) ) continue;
