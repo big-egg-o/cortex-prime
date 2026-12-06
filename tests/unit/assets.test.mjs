@@ -181,13 +181,38 @@ describe("hitches into the doom pool (Doom Pool (MOD), Handbook p. 32)", () => {
     expect(result.rolled[0].state).toBe("hitch-activated");
   });
 
-  it("refuses without the mod, and waits for RQ-065 with several hitches and for a botch", () => {
+  it("refuses without the mod, a second doom allocation and a botch", () => {
     expect(doom(roll("d10:1", "d8:6"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], null))
       .toEqual({ ok: false, code: "DOOM_POOL_OFF" });
-    expect(doom(roll("d10:1", "d8:1", "d6:4"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], [6]))
-      .toEqual({ ok: false, code: "RULING_PENDING" });
+    expect(doom(roll("d10:1", "d8:1", "d6:4"), [
+      { hitchIds: ["r0"], target: { kind: "doom" } }, { hitchIds: ["r1"], target: { kind: "doom" } }
+    ], [6])).toEqual({ ok: false, code: "DUPLICATE_TARGET" });
     expect(doom(roll("d10:1"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], [6]))
       .toEqual({ ok: false, code: "RULING_PENDING" });
+  });
+
+  it("RQ-065: two d6 hitches add a d8, for one PP", () => {
+    const result = doom(roll("d6:1", "d6:1", "d8:5"), [{ hitchIds: ["r0", "r1"], target: { kind: "doom" } }], [6, 6]).value;
+    expect(result.doom).toEqual([6, 6, 8]);
+    expect(result.ppLines).toEqual([{
+      reason: "HITCH_DOOM", direction: "gain", amount: 1, label: "d8", sourceId: "r0", usableThisRoll: false
+    }]);
+    expect(result.rolled.slice(0, 2).map(d => d.state)).toEqual(["hitch-activated", "hitch-activated"]);
+  });
+
+  it("DM-04 and RQ-066: a d10 hitch steps a d10 doom die, and a second hitch steps it again", () => {
+    expect(doom(roll("d10:1", "d8:6"), [{ hitchIds: ["r0"], target: { kind: "doom", stepSize: 10 } }], [10, 10]).value.doom)
+      .toEqual([10, 12]);
+    expect(doom(roll("d6:1", "d4:1", "d8:6"), [{ hitchIds: ["r0", "r1"], target: { kind: "doom", stepSize: 6 } }], [6]).value.doom)
+      .toEqual([10]);
+  });
+
+  it("DM-05: refuses stepping a smaller doom die, a d12, or steps past d12", () => {
+    const step = (stepSize, pool, ...faces) => doom(roll(...faces), [{ hitchIds: faces.map((_, i) => `r${i}`).filter((_, i) => faces[i].endsWith(":1")), target: { kind: "doom", stepSize } }], pool);
+    expect(step(8, [8, 12], "d10:1", "d6:5")).toEqual({ ok: false, code: "DOOM_STEP_SMALLER" });
+    expect(step(12, [12], "d10:1", "d6:5")).toEqual({ ok: false, code: "DOOM_D12_STEP" });
+    expect(step(10, [10], "d10:1", "d10:1", "d6:5")).toEqual({ ok: false, code: "DOOM_D12_STEP" });
+    expect(step(4, [6], "d4:1", "d6:5")).toEqual({ ok: false, code: "DOOM_DIE_NOT_FOUND" });
   });
 });
 

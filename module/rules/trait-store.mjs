@@ -116,6 +116,7 @@ const ID_PATTERN = /^[a-zA-Z0-9]{16}$/;
  * @property {string|null} payerKey - the actor key of the character the roll pays, or null
  * @property {boolean} senderOwnsCard - the sender may change the card
  * @property {number[]|null} [doom] - the doom pool's dice when the Doom Pool mod is on, else null
+ * @property {boolean} [doomFed] - the roll's hitches already fed the doom pool (RQ-065: once per roll)
  * @property {number} [pushedSteps] - hitches already activated against the roll's pushed stress
  */
 
@@ -387,10 +388,13 @@ function applyAction(action, payload, store, actors, roll, card) {
  * still stored. HITCHES_DONE once the choice is finished. Hitches against the roll's pushed stress
  * add up in `pushedSteps`; a finished choice on a roll with pushed stress names it in
  * `pushedStress`, for the handler to step up once plus those hitches (Pushing Stress, MOD, p. 40).
+ * A roll whose hitches already fed the doom pool (`doomFed`) can't feed it again (RQ-065 A).
  */
 function activateHitches(payload, traits, roll) {
   if ( roll.hitchesDone ) return fail("HITCHES_DONE");
   if ( !Array.isArray(payload.allocations) || (typeof payload.finish !== "boolean") ) return fail("INVALID_INPUT");
+  // One doom action per roll (RQ-065 A), also across requests.
+  if ( roll.doomFed && payload.allocations.some(a => a?.target?.kind === "doom") ) return fail("DUPLICATE_TARGET");
   // Finishing with no allocations activates nothing, so it suits the GM's own roll too (its d4s).
   const hitched = payload.allocations.length
     ? applyHitches({ rolled: roll.rolled, side: roll.side, allocations: payload.allocations, complications: traits, doom: roll.doom ?? null })

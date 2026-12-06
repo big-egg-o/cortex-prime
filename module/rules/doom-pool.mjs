@@ -36,7 +36,7 @@ export function doomAdd(dice, size) {
 
 /**
  * The pool with the die at `index` stepped up once (p. 32). A d12 doom die can't be stepped up
- * (RQ-006). Which hitch die may step which doom die is RQ-066; this function takes the GM's choice.
+ * (RQ-006). Which doom dice a hitch may step is doomFromHitch's check (RQ-066).
  * @param {number[]} dice
  * @param {number} index - position in the sorted pool
  * @returns {import("./types.mjs").EngineResult<number[]>}
@@ -49,6 +49,44 @@ export function doomStepUp(dice, index) {
   if ( step.beyond ) return fail("DOOM_D12_STEP");
   pool[index] = step.size;
   return ok(sorted(pool));
+}
+
+/**
+ * What hitches the GM activates on one roll do to the doom pool (p. 32; RQ-065 A, RQ-066 A). The
+ * GM gets one doom action per roll. The largest chosen hitch die acts: it adds a die of its size,
+ * or, with `stepSize`, steps up one doom die of that size, which must be the same size or larger
+ * and smaller than d12. Each further hitch steps that die once more. Steps that would pass d12 are
+ * refused (RQ-006), so the GM can activate fewer hitches.
+ * @param {number[]} dice - the doom pool
+ * @param {number[]} hitchSizes - the sizes of the hitch dice the GM chose, at least one
+ * @param {number|null} [stepSize] - the doom die to step up, by size; null adds a die
+ * @returns {import("./types.mjs").EngineResult<{dice: number[], die: number, from: number|null}>}
+ *   the pool, the doom die's size after the steps, and its size before (null for an added die)
+ */
+export function doomFromHitch(dice, hitchSizes, stepSize = null) {
+  if ( !doomPoolWellFormed(dice) ) return fail("INVALID_DOOM_POOL");
+  if ( !Array.isArray(hitchSizes) || !hitchSizes.length || !hitchSizes.every(size => DIE_SIZES.includes(size)) ) {
+    return fail("INVALID_DIE_SIZE");
+  }
+  const acting = Math.max(...hitchSizes);
+  const pool = sorted(dice);
+  let from = null;
+  let steps = hitchSizes.length - 1;
+  if ( stepSize !== null ) {
+    if ( !DIE_SIZES.includes(stepSize) ) return fail("INVALID_DIE_SIZE");
+    if ( !pool.includes(stepSize) ) return fail("DOOM_DIE_NOT_FOUND");
+    if ( stepSize < acting ) return fail("DOOM_STEP_SMALLER");
+    from = stepSize;
+    pool.splice(pool.indexOf(stepSize), 1);
+    steps += 1;
+  }
+  let die = from ?? acting;
+  for ( let i = 0; i < steps; i++ ) {
+    const step = stepDie(die, 1);
+    if ( step.beyond ) return fail("DOOM_D12_STEP");
+    die = step.size;
+  }
+  return ok({ dice: sorted([...pool, die]), die, from });
 }
 
 /**

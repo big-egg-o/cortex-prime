@@ -13,7 +13,7 @@
  */
 
 import { stepDie } from "./dice.mjs";
-import { doomAdd } from "./doom-pool.mjs";
+import { doomFromHitch } from "./doom-pool.mjs";
 import { fail, ok } from "./result.mjs";
 import { evaluate } from "./roll.mjs";
 import { validateRating } from "./traits.mjs";
@@ -363,13 +363,14 @@ function markUsed(rolled, used) {
  * doesn't use every die, BOTCH_ONE_COMPLICATION.
  *
  * Doom Pool (MOD, Handbook p. 32): with `doom` given (the doom pool's dice), a target of kind "doom"
- * adds a die the size of the hitch die to the pool instead of a complication, and the roller gains
- * one HITCH_DOOM. Only a roll with a single hitch, not a botch, can feed the pool: several hitches
- * are RQ-065 and stepping a doom die with a hitch is RQ-066, both RULING_PENDING. Without `doom`,
- * DOOM_POOL_OFF.
+ * feeds the pool instead of a complication through doomFromHitch: the largest chosen hitch die adds
+ * a die of its size, or steps up the doom die of size `stepSize`, and each further hitch steps it
+ * once more (RQ-065 A, RQ-066 A). One doom allocation per roll (DUPLICATE_TARGET), and the roller
+ * gains one HITCH_DOOM for it. A botch can't feed the pool (RULING_PENDING): no ruling covers it.
+ * Without `doom`, DOOM_POOL_OFF.
  * @param {{rolled: import("./types.mjs").RolledDie[], side: "player"|"gm", allocations: {hitchIds: string[],
  *   target: {kind: "new", id: string, name: string, holder: TraitHolder} | {kind: "existing", traitId: string}
- *   | {kind: "pushedStress"} | {kind: "doom"}}[], complications: TemporaryTrait[], doom?: number[]|null}} input
+ *   | {kind: "pushedStress"} | {kind: "doom", stepSize?: number|null}}[], complications: TemporaryTrait[], doom?: number[]|null}} input
  * @returns {import("./types.mjs").EngineResult<{rolled: import("./types.mjs").RolledDie[],
  *   complications: TemporaryTrait[], changes: TraitChange[], takenOut: string[], pushedSteps: number,
  *   ppLines: import("./types.mjs").PpLine[], doom?: number[]}>}
@@ -432,13 +433,14 @@ export function applyHitches(input) {
     }
     else if ( target.kind === "doom" ) {
       if ( !Array.isArray(input.doom) ) return fail("DOOM_POOL_OFF");
-      if ( doom || (n !== 1) || (input.rolled.filter(die => die.hitch).length !== 1) ) return fail("RULING_PENDING");
-      const die = byId.get(allocation.hitchIds[0]);
-      const added = doomAdd(input.doom, die.size);
-      if ( !added.ok ) return added;
-      doom = added.value;
+      if ( doom ) return fail("DUPLICATE_TARGET");
+      const dice = allocation.hitchIds.map(id => byId.get(id));
+      const fed = doomFromHitch(input.doom, dice.map(die => die.size), target.stepSize ?? null);
+      if ( !fed.ok ) return fed;
+      doom = fed.value.dice;
+      const acting = dice.reduce((a, b) => (b.size > a.size ? b : a));
       doomLines.push({
-        reason: "HITCH_DOOM", direction: "gain", amount: 1, label: `d${die.size}`, sourceId: die.id, usableThisRoll: false
+        reason: "HITCH_DOOM", direction: "gain", amount: 1, label: `d${fed.value.die}`, sourceId: acting.id, usableThisRoll: false
       });
     }
     else return fail("INVALID_INPUT");
