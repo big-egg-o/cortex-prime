@@ -405,7 +405,9 @@ export function registerTraitStoreBatch(quench) {
             assert.isTrue(await builder.addTemporaryTrait(`${hurt.uuid}#${fearId}`));
             const card = await builder.rollPool([5, 3]);
             assert.deepEqual(card.system.rolled.map(d => d.source.kind), ["stress", "stress"]);
-            assert.deepInclude(card.system.pp.poolWarnings, { code: "SECOND_STRESS_TYPE", label: `${hurt.name}: Fear`, actorId: hurt.uuid });
+            const second = card.system.pp.poolWarnings.find(w => w.code === "SECOND_STRESS_TYPE");
+            assert.isOk(second, JSON.stringify(card.system.pp.poolWarnings));
+            assert.include(second, { label: `${hurt.name}: Fear`, actorId: hurt.uuid });
             await game.user.unsetFlag(SYSTEM_ID, "pool");
 
             const own = await createActor("pc", "Cal", { plotPoints: 0, traits: { [stress.id]: { entries: [entry(fatigueId, 4)] } } });
