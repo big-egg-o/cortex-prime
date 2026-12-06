@@ -47,6 +47,8 @@
   <section class="cp-sheet-body scrollable">
     {{#if notice}}<p class="notification info">{{ notice }}</p>{{/if}}
 
+    {{#if harmNotice}}<p class="notification warning cp-harm-notice">{{ harmNotice }}
+      {{#if canEndStressedOut}}<button type="button" data-action="endStressedOut">{{localize "CORTEX.Sheet.Stress.EndStressedOut"}}</button>{{/if}}</p>{{/if}}
     {{#if canRest}}<button type="button" data-action="restPc">{{localize "CORTEX.Sheet.Rest"}}</button>{{/if}}
     {{#if blockChoices.length}}
     <div class="cp-block-tools">
@@ -160,6 +162,16 @@
             aria-label="{{#if @root.play}}{{localize "CORTEX.Sheet.ShutDown.SetTrait" trait=this.label}}{{else}}{{this.shutDownLabel}}{{/if}}">
             <i class="fa-solid {{#if (and @root.play this.ownShutDown)}}fa-rotate-left{{else}}fa-power-off{{/if}}" inert></i>
           </button>
+          {{/if}}
+          {{#if (and ../canPushStress this.dice.length)}}
+          <button type="button" class="cp-push-stress" data-action="pushStress"
+            data-tooltip="{{localize "CORTEX.Sheet.Stress.PushType" type=this.label}}"
+            aria-label="{{localize "CORTEX.Sheet.Stress.PushType" type=this.label}}">{{localize "CORTEX.Sheet.Stress.Push"}}</button>
+          {{/if}}
+          {{#if ../canTakeStress}}
+          <button type="button" class="cp-take-stress" data-action="takeStress"
+            data-tooltip="{{localize "CORTEX.Sheet.Stress.TakeType" type=this.label}}"
+            aria-label="{{localize "CORTEX.Sheet.Stress.TakeType" type=this.label}}">{{localize "CORTEX.Sheet.Stress.Take"}}</button>
           {{/if}}
           {{#if (and ../canLoseDice @root.play @root.canEdit)}}
           {{#each this.dice}}

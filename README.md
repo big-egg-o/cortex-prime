@@ -58,6 +58,8 @@ it as a draft for the GM to review and **Save**.
 | Specialties | Turn on **Sub-traits** for the skills set and add specialties under a skill. On the play sheet each rated specialty gets its own pool button; its dice join the skill's, at no plot point cost. The roll card notes a second specialty, or a specialty without its skill. |
 | Skill and Specialty Split | As Specialties, but a specialty's dice replace its skill's dice in the pool. Wins over Specialties when both are on. |
 | Stress and Trauma tracks | In Game Configuration, use **Add Stress set to PC layout** or **Add Trauma set to PC layout**. Rename the types or add more in the draft, then save. In the PC edit sheet, record one die per affected type. The GM can use **Rest this PC** on one sheet or **Restful scene** in the trait tracker to step down every stress type on the participating PCs. Trauma retains its rating. |
+| Pushing Stress | Turn on **Pushing Stress** with Stress. On the PC play sheet, the owner's **Push** button on a stress type adds that die to their own pool, and the roll charges 1 PP for it. After the roll the type steps up once. When the GM finishes the roll's hitches, each hitch put on the pushed stress steps it up once more and pays the player 1 PP. Past d12 the PC is stressed out. |
+| Stress from a test or contest card | With Stress on, the GM's **Apply consequence** dialog also lists the PC's stress types. Pick one to give the harm as stress of the offered die instead of a complication. A stay-in offers stress first. Past d12 the PC is stressed out and gains trauma of the same name. If that trauma type is missing, nothing is written. |
 
 ## Development
 

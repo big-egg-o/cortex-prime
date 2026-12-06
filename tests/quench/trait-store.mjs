@@ -10,11 +10,11 @@ import {
 } from "../../module/assets/trait-store.mjs";
 import { BANK_SETTING, getBank } from "../../module/plot-points/accounts.mjs";
 import TraitTrackerApp, { knownHolders } from "../../module/apps/trait-tracker-app.mjs";
-import { addTraitToPool, openPoolBuilder } from "../../module/apps/pool-builder.mjs";
-import { GAME_CONFIG_SETTING, getGameConfig } from "../../module/config/settings.mjs";
+import { addTraitToPool, openPoolBuilder, pushStressToPool } from "../../module/apps/pool-builder.mjs";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
+import { GAME_CONFIG_SETTING, getGameConfig } from "../../module/config/settings.mjs";
 import { pcLayoutId } from "../../module/rules/actor-layout.mjs";
-import { poolTraitReport, traitSetById } from "../../module/rules/index.mjs";
+import { defaultGameConfig, poolTraitReport, traitSetById } from "../../module/rules/index.mjs";
 import { postPoolRoll } from "../../module/dice/post-pool-roll.mjs";
 import { applyCardChange } from "../../module/dice/card-actions.mjs";
 import { rollPpData, settleRollPp } from "../../module/plot-points/roll-pp.mjs";
@@ -291,6 +291,55 @@ export function registerTraitStoreBatch(quench) {
         });
       });
 
+      describe("pushed stress (Pushing Stress, MOD, p. 40; RQ-071 A)", () => {
+        it("pushes stress for 1 PP, steps it up after the roll, and once more for a hitch the GM puts on it", async () => {
+          const config = getGameConfig();
+          const pushing = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID(16));
+          pushing.mods.pushingStress = { enabled: true };
+          const stress = pushing.traitSets.at(-1);
+          const typeId = stress.traits[0].id;
+          await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, pushing);
+          const builder = await openPoolBuilder();
+          try {
+            const pc = await createActor("pc", "Ana", {
+              plotPoints: 1, traits: { [stress.id]: { entries: [{ id: foundry.utils.randomID(16), defId: typeId, dice: [8] }] } }
+            });
+            const fatigue = () => pc.system.toObject().traits[stress.id].entries[0];
+            await pc.sheet.render({ force: true });
+            assert.isOk(pc.sheet.element.querySelector(`[data-set-id="${stress.id}"] [data-action="pushStress"]`));
+            await pc.sheet.close();
+            await game.user.unsetFlag(SYSTEM_ID, "pool");
+
+            assert.isTrue(await pushStressToPool(pc, stress.id, typeId, { open: false }));
+            const first = await builder.rollPool([5]);
+            assert.equal(first.system.rolled[0].source.kind, "pushedStress");
+            assert.equal(first.speaker.actor, pc.id);
+            assert.deepEqual(first.system.pp.poolLines.map(l => l.reason), ["PUSH_STRESS"]);
+            assert.isTrue(first.getFlag(SYSTEM_ID, "hitchesDone"), "no hitches: the roll finishes itself");
+            assert.deepEqual(fatigue().dice, [10]);
+            assert.lengthOf(builder.pool, 0, "the pushed die leaves the kept pool");
+
+            assert.isTrue(await pushStressToPool(pc, stress.id, typeId, { open: false }));
+            await builder.addDie(6, "Edge");
+            const second = await builder.rollPool([5, 1]);
+            assert.notOk(second.getFlag(SYSTEM_ID, "hitchesDone"));
+            const hitch = second.system.rolled.find(d => d.hitch);
+            const result = await sendTraitStoreRequest("activateHitches", {
+              messageId: second.id, allocations: [{ hitchIds: [hitch.id], target: { kind: "pushedStress" } }], finish: true
+            });
+            assert.isTrue(result.ok, result.code);
+            assert.deepEqual(fatigue().dice, [12]);
+            assert.isTrue(fatigue().takenOut, "d10 up twice goes past d12: stressed out");
+            assert.deepEqual(second.system.pp.otherLines.map(l => l.reason), ["HITCH_PUSHED_STRESS"]);
+            assert.equal(second.getFlag(SYSTEM_ID, "pushedStressSteps"), 1);
+            assert.equal(result.value.pushedStress.stressedOut, true);
+          } finally {
+            await builder.close();
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+          }
+        });
+      });
+
       describe("opportunities on the GM's roll (step 4.8b)", () => {
         it("steps a complication down for 1 PP, writing the store, the balance, the entry and the card together", async () => {
           const pc = await createActor("pc", "Ana", { plotPoints: 2 });
@@ -391,6 +440,39 @@ export function registerTraitStoreBatch(quench) {
           result = await sendTraitStoreRequest("createEffectAsset", { ...asset, id: foundry.utils.randomID(16) });
           assert.deepEqual(result, { ok: false, code: "EFFECT_DIE_USED" });
           assert.equal(pc.system.plotPoints, 1);
+        });
+
+        it("RQ-070 C: the GM gives a failed test's harm as stress of the PC's type, and a missing trauma refuses it all", async () => {
+          const config = getGameConfig();
+          let harm = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID(16));
+          harm = addHarmTrack(harm, "trauma", "Wounds", () => foundry.utils.randomID(16));
+          const stress = harm.traitSets.find(set => set.features.stress);
+          const typeId = stress.traits[0].id;
+          await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, harm);
+          try {
+            const pc = await createActor("pc", "Ana", {
+              plotPoints: 1, traits: { [stress.id]: { entries: [{ id: foundry.utils.randomID(16), defId: typeId, dice: [8] }] } }
+            });
+            const fatigue = () => pc.system.toObject().traits[stress.id].entries[0];
+            const message = await startTest(pc, 12);
+            await act(message, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
+            const item = { key: "failedTest", target: { kind: "stress", setId: stress.id, typeId } };
+            let result = await sendTraitStoreRequest("applyConsequence", { messageId: message.id, items: [item] });
+            assert.isTrue(result.ok, result.code);
+            assert.deepEqual(fatigue().dice, [10], "d8 stress and a d6 hit steps up");
+            assert.deepEqual(message.getFlag(SYSTEM_ID, CONSEQUENCE_FLAG), ["failedTest"]);
+            assert.lengthOf(getTraitStore().traits.filter(t => t.holder.actorId === pc.uuid), 0, "no complication");
+
+            await pc.update({ [`system.traits.${stress.id}.entries`]: [{ ...fatigue(), dice: [12] }] });
+            const second = await startTest(pc, 12);
+            await act(second, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
+            result = await sendTraitStoreRequest("applyConsequence", { messageId: second.id, items: [item] });
+            assert.deepEqual(result, { ok: false, code: "NO_MATCHING_TRAUMA" });
+            assert.deepEqual(fatigue().dice, [12]);
+            assert.notOk(second.getFlag(SYSTEM_ID, CONSEQUENCE_FLAG), "a refusal writes nothing");
+          } finally {
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+          }
         });
 
         it("AC-31 after a failed test the GM steps up the character's d6 complication instead of a new d6", async () => {

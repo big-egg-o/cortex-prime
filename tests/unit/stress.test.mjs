@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
-import { restStressChanges } from "../../module/rules/stress.mjs";
+import {
+  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressSetOfType, stressTypes, stressAfterHit, takeStressChanges, traumaAfterStressOut
+} from "../../module/rules/stress.mjs";
 
 function tracks() {
   let index = 0;
@@ -38,5 +40,232 @@ describe("Stress and Trauma tracks (MOD, Handbook pp. 39–41)", () => {
     entries[0].dice = [8, 8];
     expect(restStressChanges(config, system)).toEqual({ ok: false, code: "INVALID_STRESS_RATING" });
     expect(entries[0].dice).toEqual([8, 8]);
+  });
+});
+
+function harm({ trauma = true, traumaName = "Fatigue" } = {}) {
+  let index = 100;
+  const makeId = () => String(++index).padStart(16, "0");
+  let config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", makeId);
+  if ( trauma ) config = addHarmTrack(config, "trauma", traumaName, makeId);
+  else config.mods.trauma = { enabled: false };
+  const stress = config.traitSets.find(set => set.features.stress);
+  const traumaSet = config.traitSets.find(set => set.features.trauma) ?? null;
+  return { config, stress, trauma: traumaSet, typeId: stress.traits[0].id, makeId, system: { traits: {} } };
+}
+
+/** Apply a partial traits update the way an actor update replaces each named set. */
+function apply(system, traits) {
+  return { ...system, traits: { ...system.traits, ...traits } };
+}
+
+describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
+  it("ST-01 to ST-03: no or smaller stress becomes the effect die, equal or larger steps up", () => {
+    expect(stressAfterHit(null, 8).value).toEqual({ die: 8, pastD12: false });
+    expect(stressAfterHit(8, 8).value).toEqual({ die: 10, pastD12: false });
+    expect(stressAfterHit(8, 12).value).toEqual({ die: 12, pastD12: false });
+    expect(stressAfterHit(10, 6).value).toEqual({ die: 12, pastD12: false });
+    expect(stressAfterHit(12, 4).value).toEqual({ die: 12, pastD12: true });
+    expect(stressAfterHit(null, 5)).toEqual({ ok: false, code: "INVALID_STRESS_DIE" });
+  });
+
+  it("trauma starts at d6 and steps up; past d12 the character is out of the game", () => {
+    expect(traumaAfterStressOut(null).value).toEqual({ die: 6, pastD12: false });
+    expect(traumaAfterStressOut(6).value).toEqual({ die: 8, pastD12: false });
+    expect(traumaAfterStressOut(12).value).toEqual({ die: 12, pastD12: true });
+  });
+
+  it("creates the entry of an unaffected fixed type and keeps other fields of an existing one", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const first = takeStressChanges(config, system, { setId: stress.id, typeId, incoming: 8 }, makeId);
+    expect(first.value.outcome).toEqual({ stress: 8, stressedOut: false, trauma: null, outOfGame: false });
+    const [entry] = first.value.traits[stress.id].entries;
+    expect(entry).toMatchObject({ defId: typeId, name: "Fatigue", dice: [8] });
+    const tagged = apply(system, { [stress.id]: { entries: [{ ...entry, tags: ["keep"] }] } });
+    const second = takeStressChanges(config, tagged, { setId: stress.id, typeId, incoming: 8 }, makeId);
+    expect(second.value.traits[stress.id].entries).toEqual([{ ...entry, tags: ["keep"], dice: [10] }]);
+    expect(tagged.traits[stress.id].entries[0].dice).toEqual([8]);
+  });
+
+  it("ST-04: stress past d12 stresses the PC out and gives d6 trauma of the same type", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const start = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12] }] } });
+    const result = takeStressChanges(config, start, { setId: stress.id, typeId, incoming: 6 }, makeId);
+    expect(result.value.outcome).toEqual({ stress: 12, stressedOut: true, trauma: 6, outOfGame: false });
+    expect(result.value.traits[stress.id].entries[0]).toMatchObject({ dice: [12], takenOut: true });
+    expect(result.value.traits[trauma.id].entries[0]).toMatchObject({ defId: trauma.traits[0].id, dice: [6] });
+    const after = apply(start, result.value.traits);
+    expect(harmStatus(config, after)).toEqual({ stressedOut: true, outOfGame: false });
+  });
+
+  it("existing trauma steps up, and past d12 takes the character out of the game", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const make = traumaDie => apply(system, {
+      [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12] }] },
+      [trauma.id]: { entries: [{ id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [traumaDie] }] }
+    });
+    expect(takeStressChanges(config, make(6), { setId: stress.id, typeId, incoming: 12 }, makeId).value.outcome.trauma).toBe(8);
+    const gone = takeStressChanges(config, make(12), { setId: stress.id, typeId, incoming: 12 }, makeId);
+    expect(gone.value.outcome).toMatchObject({ trauma: 12, outOfGame: true });
+    expect(gone.value.traits[trauma.id].entries[0].takenOut).toBe(true);
+    const after = apply(make(12), gone.value.traits);
+    expect(harmStatus(config, after).outOfGame).toBe(true);
+    expect(takeStressChanges(config, after, { setId: stress.id, typeId, incoming: 4 }, makeId)).toEqual({ ok: false, code: "OUT_OF_GAME" });
+  });
+
+  it("more stress on a stressed-out PC changes nothing until the PC has trauma (p. 40)", () => {
+    for ( const traumaOn of [false, true] ) {
+      const { config, stress, typeId, makeId, system } = harm({ trauma: traumaOn });
+      const out = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12], takenOut: true }] } });
+      const result = takeStressChanges(config, out, { setId: stress.id, typeId, incoming: 4 }, makeId);
+      expect(result.value).toEqual({ traits: {}, outcome: { unchanged: true, stressedOut: true } });
+    }
+  });
+
+  it("more stress on a stressed-out PC with trauma follows the stress rule on that trauma (RQ-069 A)", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const out = traumaDie => apply(system, {
+      [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12], takenOut: true }] },
+      [trauma.id]: { entries: [{ id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [traumaDie], tags: ["keep"] }] }
+    });
+    const hit = (traumaDie, incoming) => takeStressChanges(config, out(traumaDie), { setId: stress.id, typeId, incoming }, makeId);
+    // Equal or larger trauma steps up once; a smaller trauma becomes the incoming die.
+    expect(hit(6, 4).value.outcome).toEqual({ stress: null, stressedOut: true, toTrauma: true, trauma: 8, outOfGame: false });
+    expect(hit(6, 6).value.outcome.trauma).toBe(8);
+    expect(hit(6, 10).value.outcome.trauma).toBe(10);
+    const result = hit(8, 4);
+    expect(result.value.traits[stress.id]).toBeUndefined();
+    expect(result.value.traits[trauma.id].entries[0]).toMatchObject({ dice: [10], tags: ["keep"] });
+    expect(result.value.traits[trauma.id].entries[0].takenOut).toBeUndefined();
+    const gone = hit(12, 4);
+    expect(gone.value.outcome).toMatchObject({ trauma: 12, outOfGame: true });
+    expect(harmStatus(config, apply(out(12), gone.value.traits))).toEqual({ stressedOut: true, outOfGame: true });
+  });
+
+  it("stress of another type on a stressed-out PC goes to the trauma of that type (RQ-069 A)", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const injury = { ...stress.traits[0], id: makeId(), name: "Injury" };
+    stress.traits.push(injury);
+    const out = apply(system, {
+      [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12], takenOut: true }] },
+      [trauma.id]: { entries: [{ id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [6] }] }
+    });
+    expect(takeStressChanges(config, out, { setId: stress.id, typeId: injury.id, incoming: 8 }, makeId))
+      .toEqual({ ok: false, code: "NO_MATCHING_TRAUMA" });
+    const wound = { ...trauma.traits[0], id: makeId(), name: " injury " };
+    trauma.traits.push(wound);
+    const result = takeStressChanges(config, out, { setId: stress.id, typeId: injury.id, incoming: 8 }, makeId);
+    expect(result.value.outcome).toMatchObject({ toTrauma: true, trauma: 8, outOfGame: false });
+    const entries = result.value.traits[trauma.id].entries;
+    expect(entries).toHaveLength(2);
+    expect(entries[0].dice).toEqual([6]);
+    expect(entries[1]).toMatchObject({ defId: wound.id, name: " injury ", dice: [8] });
+  });
+
+  it("refuses a stress past d12 when no trauma type has the same name, and stays off with the switch", () => {
+    const { config, stress, typeId, makeId, system } = harm({ traumaName: "Wounds" });
+    const start = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12] }] } });
+    expect(takeStressChanges(config, start, { setId: stress.id, typeId, incoming: 8 }, makeId))
+      .toEqual({ ok: false, code: "NO_MATCHING_TRAUMA" });
+    expect(takeStressChanges(config, start, { setId: stress.id, typeId: "unknown000000000", incoming: 8 }, makeId))
+      .toEqual({ ok: false, code: "NOT_A_STRESS_TYPE" });
+    config.mods.stress.enabled = false;
+    expect(takeStressChanges(config, start, { setId: stress.id, typeId, incoming: 8 }, makeId))
+      .toEqual({ ok: false, code: "STRESS_OFF" });
+  });
+
+  it("preserves retired stress types at a scene change and ignores a disabled Stress mod", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const marked = { id: makeId(), defId: typeId, dice: [12], takenOut: true };
+    const retired = { ...marked, id: makeId(), defId: makeId() };
+    const out = apply(system, { [stress.id]: { entries: [marked, retired] } });
+    const back = endStressedOutChanges(config, out).value;
+    expect(back[stress.id].entries[1]).toEqual(retired);
+    expect(endStressedOutChanges(config, apply(out, back)).value).toEqual({});
+    config.mods.stress.enabled = false;
+    expect(endStressedOutChanges(config, out).value).toEqual({});
+  });
+
+  it("a restful scene or a new scene ends stressed out; rest steps the d12 down and keeps trauma", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const traumaEntry = { id: makeId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [6] };
+    const out = apply(system, {
+      [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12], takenOut: true }] },
+      [trauma.id]: { entries: [traumaEntry] }
+    });
+    const rested = restStressChanges(config, out).value;
+    expect(rested[stress.id].entries[0].dice).toEqual([10]);
+    expect(rested[stress.id].entries[0]).not.toHaveProperty("takenOut");
+    expect(rested[trauma.id]).toBeUndefined();
+    const back = endStressedOutChanges(config, out).value;
+    expect(back[stress.id].entries[0]).toEqual({ id: out.traits[stress.id].entries[0].id, defId: typeId, name: "Fatigue", dice: [12] });
+    expect(harmStatus(config, apply(out, back))).toEqual({ stressedOut: false, outOfGame: false });
+    expect(endStressedOutChanges(config, apply(out, back)).value).toEqual({});
+  });
+
+  it("Pushing Stress: the pushed type steps up once after the roll, once more per activated hitch (p. 40; RQ-071 A)", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const pc = die => apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [die], tags: ["keep"] }] } });
+    const push = (die, hitches) => pushStressChanges(config, pc(die), { setId: stress.id, typeId, hitches }, makeId);
+    expect(push(10).value).toEqual({
+      traits: { [stress.id]: { entries: [{ id: expect.any(String), defId: typeId, name: "Fatigue", dice: [12], tags: ["keep"] }] } },
+      outcome: { stress: 12, stressedOut: false, trauma: null, outOfGame: false }
+    });
+    expect(push(6, 2).value.outcome.stress).toBe(12);
+    expect(push(6, 1).value.outcome.stress).toBe(10);
+    expect(pushStressChanges(config, pc(6), { setId: stress.id, typeId, hitches: -1 }, makeId))
+      .toEqual({ ok: false, code: "INVALID_PUSH_HITCHES" });
+  });
+
+  it("Pushing Stress past d12 stresses the PC out with trauma, like any stress (pp. 40–41)", () => {
+    const { config, stress, trauma, typeId, makeId, system } = harm();
+    const pc = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [10] }] } });
+    const result = pushStressChanges(config, pc, { setId: stress.id, typeId, hitches: 3 }, makeId);
+    expect(result.value.outcome).toEqual({ stress: 12, stressedOut: true, trauma: 6, outOfGame: false });
+    expect(result.value.traits[stress.id].entries[0]).toMatchObject({ dice: [12], takenOut: true });
+    expect(result.value.traits[trauma.id].entries[0]).toMatchObject({ defId: trauma.traits[0].id, dice: [6] });
+    const noTrauma = harm({ trauma: false });
+    const lone = apply(noTrauma.system, { [noTrauma.stress.id]: { entries: [{ id: makeId(), defId: noTrauma.typeId, dice: [12] }] } });
+    const out = pushStressChanges(noTrauma.config, lone, { setId: noTrauma.stress.id, typeId: noTrauma.typeId }, makeId);
+    expect(out.value.outcome).toEqual({ stress: 12, stressedOut: true, trauma: null, outOfGame: false });
+    expect(Object.keys(out.value.traits)).toEqual([noTrauma.stress.id]);
+  });
+
+  it("only a PC in the scene with a die in that stress type can push it", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const check = entries => pushableStress(config, apply(system, { [stress.id]: { entries } }), { setId: stress.id, typeId });
+    expect(check([])).toEqual({ ok: false, code: "NO_STRESS_TO_PUSH" });
+    expect(check([{ id: makeId(), defId: typeId, dice: [] }])).toEqual({ ok: false, code: "NO_STRESS_TO_PUSH" });
+    expect(check([{ id: makeId(), defId: typeId, dice: [12], takenOut: true }])).toEqual({ ok: false, code: "STRESSED_OUT" });
+    expect(check([{ id: makeId(), defId: typeId, dice: [8, 8] }])).toEqual({ ok: false, code: "INVALID_STRESS_RATING" });
+    expect(check([{ id: makeId(), defId: typeId, dice: [8] }]).value.die).toBe(8);
+    expect(pushableStress(config, system, { setId: stress.id, typeId: "unknown000000000" }))
+      .toEqual({ ok: false, code: "NOT_A_STRESS_TYPE" });
+    config.mods.stress.enabled = false;
+    expect(check([{ id: makeId(), defId: typeId, dice: [8] }])).toEqual({ ok: false, code: "STRESS_OFF" });
+  });
+
+  it("Pushing Stress puts the type's die in the pool with the PC and type on its source (p. 40)", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const pc = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, dice: [8] }] } });
+    expect(pushedStressPoolDie(config, pc, { setId: stress.id, typeId }, "Actor.Ana0000000000000"))
+      .toEqual({ ok: false, code: "PUSHING_STRESS_OFF" });
+    config.mods.pushingStress = { enabled: true };
+    expect(pushedStressPoolDie(config, pc, { setId: stress.id, typeId }, "Actor.Ana0000000000000").value).toEqual({
+      size: 8, source: { kind: "pushedStress", actorId: "Actor.Ana0000000000000", traitId: typeId, label: "Fatigue" }
+    });
+    expect(pushedStressPoolDie(config, system, { setId: stress.id, typeId }, "Actor.Ana0000000000000"))
+      .toEqual({ ok: false, code: "NO_STRESS_TO_PUSH" });
+    expect(stressSetOfType(config, pc, typeId)).toBe(stress.id);
+    expect(stressSetOfType(config, pc, "unknown000000000")).toBeNull();
+  });
+
+  it("lists a PC's stress types with their dice for the GM's choice, and none with Stress off", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const pc = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, dice: [6] }] } });
+    expect(stressTypes(config, pc)).toEqual([{ setId: stress.id, typeId, name: "Fatigue", die: 6 }]);
+    expect(stressTypes(config, system)).toEqual([{ setId: stress.id, typeId, name: "Fatigue", die: null }]);
+    config.mods.stress.enabled = false;
+    expect(stressTypes(config, pc)).toEqual([]);
   });
 });

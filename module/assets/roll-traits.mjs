@@ -22,6 +22,11 @@ function openHitches(message) {
   return message.system.rolled.filter(d => d.hitch && (d.state !== "hitch-activated"));
 }
 
+/** @returns {object|undefined} the roll's pushed stress die (Pushing Stress, MOD, p. 40) */
+export function pushedStressDie(message) {
+  return message.system.rolled.find(d => d.source?.kind === "pushedStress");
+}
+
 /** @returns {boolean} whether the bank pays for this roll, so its hitches are opportunities */
 function bankRoll(message) {
   return message.system.pp?.payer?.kind === "bank";
@@ -47,7 +52,7 @@ export function rollTraitContext(message) {
   let opportunities = null;
   if ( game.user.isGM && !bank && !done ) {
     const usedD4 = usedD4ComplicationIds(message.system.pool, rollerKeyOf(message)).length > 0;
-    if ( open.length || usedD4 ) {
+    if ( open.length || usedD4 || pushedStressDie(message) ) {
       hitches = { count: open.length, botch: (open.length > 0) && message.system.rolled.every(d => d.hitch) };
     }
   }
@@ -69,14 +74,22 @@ function dieChecks(dice) {
     d${d.size} · ${esc(d.source.label)}</label>`).join("");
 }
 
-/** Shows what a done request changed that the table should know: a character taken out. */
-function announce(result) {
+/**
+ * Shows what a done request changed that the table should know: a character taken out, and the
+ * step-up of pushed stress (or why it couldn't be made, for the GM to adjust by hand).
+ */
+export function announce(result) {
   if ( !notifyTraitStoreResult(result) ) return false;
   const store = getTraitStore();
   for ( const id of result.value?.takenOut ?? [] ) {
     const name = store.traits.find(t => t.id === id)?.name ?? id;
     ui.notifications.info(game.i18n.format("CORTEX.Assets.TakenOut", { name }));
   }
+  const pushed = result.value?.pushedStress;
+  if ( pushed?.code ) ui.notifications.warn(game.i18n.format("CORTEX.Sheet.Stress.PushNotApplied", { code: pushed.code }));
+  else if ( pushed?.outOfGame ) ui.notifications.warn(game.i18n.format("CORTEX.Sheet.Stress.NowOutOfGame", { name: pushed.name }));
+  else if ( pushed?.stressedOut ) ui.notifications.warn(game.i18n.format("CORTEX.Sheet.Stress.NowStressedOut", { name: pushed.name }));
+  else if ( pushed ) ui.notifications.info(game.i18n.format("CORTEX.Sheet.Stress.PushStepped", { name: pushed.name, die: pushed.stress }));
   return true;
 }
 
@@ -93,13 +106,16 @@ export async function openHitchDialog(message) {
   const botch = message.system.rolled.every(d => d.hitch);
   const rollerKey = rollerKeyOf(message);
   const existing = getTraitStore().traits.filter(t => (t.kind === "complication") && (t.holder.actorId === rollerKey));
+  const pushed = pushedStressDie(message);
   const content = `
     ${botch ? `<p class="hint">${i18n.localize("CORTEX.Assets.Hitches.BotchHint")}</p>` : `<fieldset><legend>${i18n.localize("CORTEX.Assets.Hitches.Dice")}</legend>${dieChecks(open)}</fieldset>`}
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Target")}</label>
       <div class="form-fields"><select name="target">${options([
         ["new", i18n.localize("CORTEX.Assets.Hitches.New")],
-        ...existing.map(t => [t.id, `${i18n.localize("CORTEX.Assets.StepUp")}: ${t.name} d${t.dice[0]}`])
+        ...existing.map(t => [t.id, `${i18n.localize("CORTEX.Assets.StepUp")}: ${t.name} d${t.dice[0]}`]),
+        ...(pushed ? [["pushedStress", i18n.format("CORTEX.Assets.Hitches.PushedStress", { name: pushed.source.label })]] : [])
       ])}</select></div></div>
+    ${pushed ? `<p class="hint">${i18n.localize("CORTEX.Assets.Hitches.PushedStressHint")}</p>` : ""}
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Name")}</label>
       <div class="form-fields"><input type="text" name="name" autofocus></div></div>
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Finish")}</label>
@@ -112,7 +128,8 @@ export async function openHitchDialog(message) {
   const hitchIds = botch ? message.system.rolled.map(d => d.id) : open.filter(d => data[`die.${d.id}`]).map(d => d.id);
   if ( !hitchIds.length ) return false;
   let target;
-  if ( data.target === "new" ) {
+  if ( data.target === "pushedStress" ) target = { kind: "pushedStress" };
+  else if ( data.target === "new" ) {
     const name = String(data.name ?? "").trim();
     if ( !name ) return notifyTraitStoreResult({ ok: false, code: "NAME_REQUIRED" });
     const holder = rollerKey && actorFromKey(rollerKey) ? { kind: "actor", actorId: rollerKey } : { kind: "unassigned" };
