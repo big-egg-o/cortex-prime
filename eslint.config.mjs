@@ -15,7 +15,8 @@ const forbiddenInRules = Object.keys(foundryGlobals).map(name => ({
 }));
 
 export default [
-  { ignores: ["reference/**", "node_modules/**", "dist/**", "coverage/**"] },
+  // Local tooling may keep independent Git checkouts under a hidden worktrees directory.
+  { ignores: [".*/worktrees/**", "reference/**", "node_modules/**", "dist/**", "coverage/**"] },
   js.configs.recommended,
   {
     languageOptions: { ecmaVersion: "latest", sourceType: "module" },

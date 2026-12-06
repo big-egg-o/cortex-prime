@@ -21,9 +21,10 @@ function pcs(...balances) {
 describe("PP_REASONS (Plot Points spec, implementation notes)", () => {
   it("maps each reason to its direction", () => {
     expect(PP_REASONS).toEqual({
-      HINDER: "gain", D4_COMPLICATION: "gain", SFX_GAIN: "gain", HITCH_COMPLICATION: "gain", HITCH_DOOM: "gain", GIVE_IN: "gain",
-      AWARD: "gain", SESSION_START: "gain",
-      EXTRA_TRAIT: "spend", EXTRA_RESULT: "spend", EXTRA_EFFECT_DIE: "spend", SFX_SPEND: "spend", STAY_IN: "spend",
+      HINDER: "gain", D4_COMPLICATION: "gain", SFX_GAIN: "gain", HITCH_COMPLICATION: "gain", HITCH_DOOM: "gain",
+      HITCH_PUSHED_STRESS: "gain", GIVE_IN: "gain", AWARD: "gain", SESSION_START: "gain",
+      EXTRA_TRAIT: "spend", EXTRA_RESULT: "spend", EXTRA_EFFECT_DIE: "spend", SFX_SPEND: "spend", PUSH_STRESS: "spend",
+      STAY_IN: "spend",
       GM_ADJUST: "adjust",
       ASSET_CREATE: "spend", ASSET_KEEP_SESSION: "spend", ASSET_OPEN: "spend", ASSET_GIVE: "spend", OPPORTUNITY: "spend",
       ACT_THROUGH_COMPLICATION: "spend", SIGNATURE_ASSET_RECOVER: "spend", RELATIONSHIP_CREATE: "spend"

@@ -116,6 +116,7 @@ const ID_PATTERN = /^[a-zA-Z0-9]{16}$/;
  * @property {string|null} payerKey - the actor key of the character the roll pays, or null
  * @property {boolean} senderOwnsCard - the sender may change the card
  * @property {number[]|null} [doom] - the doom pool's dice when the Doom Pool mod is on, else null
+ * @property {number} [pushedSteps] - hitches already activated against the roll's pushed stress
  */
 
 /**
@@ -383,7 +384,9 @@ function applyAction(action, payload, store, actors, roll, card) {
 /**
  * The GM's hitch choice for a player's roll (rules 16 to 18; RQ-045, RQ-050): applyHitches, then,
  * when the choice is finished, removeUsedD4Complications for the roller's d4 complications that are
- * still stored. HITCHES_DONE once the choice is finished.
+ * still stored. HITCHES_DONE once the choice is finished. Hitches against the roll's pushed stress
+ * add up in `pushedSteps`; a finished choice on a roll with pushed stress names it in
+ * `pushedStress`, for the handler to step up once plus those hitches (Pushing Stress, MOD, p. 40).
  */
 function activateHitches(payload, traits, roll) {
   if ( roll.hitchesDone ) return fail("HITCHES_DONE");
@@ -391,7 +394,7 @@ function activateHitches(payload, traits, roll) {
   // Finishing with no allocations activates nothing, so it suits the GM's own roll too (its d4s).
   const hitched = payload.allocations.length
     ? applyHitches({ rolled: roll.rolled, side: roll.side, allocations: payload.allocations, complications: traits, doom: roll.doom ?? null })
-    : ok({ rolled: roll.rolled.map(d => ({ ...d, source: { ...d.source } })), complications: traits, ppLines: [], changes: [], takenOut: [] });
+    : ok({ rolled: roll.rolled.map(d => ({ ...d, source: { ...d.source } })), complications: traits, ppLines: [], changes: [], takenOut: [], pushedSteps: 0 });
   if ( !hitched.ok ) return hitched;
   let next = hitched.value.complications;
   let removedIds = [];
@@ -402,9 +405,14 @@ function activateHitches(payload, traits, roll) {
     next = removed.value.complications;
     removedIds = removed.value.removedIds;
   }
+  // Pushing Stress (MOD, p. 40; RQ-071 A): the step-up comes with the finished choice, once.
+  const pushedSteps = (Number.isInteger(roll.pushedSteps) ? roll.pushedSteps : 0) + hitched.value.pushedSteps;
+  const pushed = roll.rolled.find(die => die.source?.kind === "pushedStress");
+  const pushedStress = (payload.finish && pushed)
+    ? { actorKey: pushed.source.actorId ?? null, typeId: pushed.source.traitId ?? null, hitches: pushedSteps } : null;
   return ok({
     traits: next, ppLines: hitched.value.ppLines, removedIds, changes: hitched.value.changes, takenOut: hitched.value.takenOut,
-    roll: { rolled: hitched.value.rolled, hitchesDone: payload.finish, pending: !roll.settled },
+    roll: { rolled: hitched.value.rolled, hitchesDone: payload.finish, pending: !roll.settled, pushedSteps, pushedStress },
     ...(hitched.value.doom ? { doom: hitched.value.doom } : {})
   });
 }
@@ -514,6 +522,9 @@ function signatureEntry(facts, entryId) {
  * offered complication once, as a new one or a step-up of one that side has, new by default on the
  * card. The required ones still open (a lost contest's, a stay-in's) go together; the failed test's
  * d6 is the GM's choice. The card keeps the keys given, so a stay-in recorded later adds only its own.
+ * With Stress on, the GM may give any of them as stress of one of the side's stress types instead
+ * (RQ-070 reading C): those come back as `stressHits` for the handler, which writes them with the
+ * rest or refuses the whole request.
  */
 function applyConsequence(payload, traits, actors, card) {
   if ( !Array.isArray(payload.items) ) return fail("INVALID_INPUT");
@@ -531,11 +542,18 @@ function applyConsequence(payload, traits, actors, card) {
   const known = holderKnown(holder, actors);
   if ( !known.ok ) return known;
   const items = [];
+  const stressHits = [];
   for ( const item of payload.items ) {
     const offer = card.offered.find(o => o.key === item.key);
     const target = item.target;
     if ( !isPlainObject(target) ) return fail("INVALID_INPUT");
-    if ( target.kind === "existing" ) {
+    if ( target.kind === "stress" ) {
+      // Stress (MOD, p. 39; RQ-070 reading C): the GM gives the harm as stress of the offered size.
+      if ( !card.holderKey ) return fail("STRESS_NEEDS_PC");
+      if ( (typeof target.setId !== "string") || (typeof target.typeId !== "string") ) return fail("INVALID_INPUT");
+      stressHits.push({ key: item.key, actorKey: card.holderKey, setId: target.setId, typeId: target.typeId, incoming: offer.size });
+    }
+    else if ( target.kind === "existing" ) {
       const existing = traits.find(t => t.id === target.traitId);
       if ( existing && ((card.holderKey === null) || (holderKey(existing.holder) !== card.holderKey)) ) {
         return fail("NOT_HOLDERS_COMPLICATION");
@@ -544,11 +562,11 @@ function applyConsequence(payload, traits, actors, card) {
     }
     else items.push({ size: offer.size, cause: offer.cause, target: { kind: target.kind, id: target.id, name: target.name, holder } });
   }
-  const applied = applyComplications(traits, items);
+  const applied = items.length ? applyComplications(traits, items) : ok({ complications: traits, changes: [], takenOut: [] });
   if ( !applied.ok ) return applied;
   return ok({
     traits: applied.value.complications, ppLines: [], removedIds: [], changes: applied.value.changes,
-    takenOut: applied.value.takenOut, card: { consequenceKeys: [...card.appliedKeys, ...keys] }
+    takenOut: applied.value.takenOut, card: { consequenceKeys: [...card.appliedKeys, ...keys] }, stressHits
   });
 }
 
@@ -624,10 +642,13 @@ function payment(lines, actorKey, actors, sender) {
  *   actors?: Object<string, StoreActorFacts>, roll?: RollFacts|null, card?: CardFacts|null}} input
  * @returns {import("./types.mjs").EngineResult<{store: TraitStore, payment: StorePayment|null, removedIds: string[],
  *   replayed: boolean, warnings: string[], changes: object[], takenOut: string[],
- *   roll: {rolled: object[], pendingLines: object[], hitchesDone?: boolean}|null,
+ *   roll: {rolled: object[], pendingLines: object[], hitchesDone?: boolean, pushedSteps?: number,
+ *   pushedStress?: {actorKey: string|null, typeId: string|null, hitches: number}}|null,
  *   card: {consequenceKeys?: string[], assetEffect?: string, actThroughSide?: string}|null,
- *   actorEntries: ActorEntryChange[]}>} `card` is the mark to write on the test or contest card an action named;
- *   `actorEntries` the entries of actors' marked sets to write (ADR-058)
+ *   actorEntries: ActorEntryChange[], stressHits: {key: string, actorKey: string, setId: string, typeId: string,
+ *   incoming: number}[]}>} `card` is the mark to write on the test or contest card an action named;
+ *   `actorEntries` the entries of actors' marked sets to write (ADR-058); `stressHits` the stress a
+ *   consequence gives instead of complications, for the handler to apply (RQ-070)
  */
 export function dispatchTraitStoreRequest({ sender, request, store, actors = {}, roll = null, card = null } = {}) {
   const checkedStore = checkTraitStore(store);
@@ -641,7 +662,7 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
     if ( done.userId !== sender.userId ) return fail("ACTION_ID_REUSED");
     return ok({
       store: current, payment: null, removedIds: [], replayed: true, warnings: [], changes: [], takenOut: [], roll: null, card: null,
-      actorEntries: [], doom: null
+      actorEntries: [], doom: null, stressHits: []
     });
   }
 
@@ -705,11 +726,14 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
     roll: applied.value.roll ? {
       rolled: applied.value.roll.rolled,
       pendingLines: pending ? applied.value.ppLines.map(l => ({ ...l })) : [],
-      ...(applied.value.roll.hitchesDone === undefined ? {} : { hitchesDone: applied.value.roll.hitchesDone })
+      ...(applied.value.roll.hitchesDone === undefined ? {} : { hitchesDone: applied.value.roll.hitchesDone }),
+      ...(applied.value.roll.pushedSteps === undefined ? {} : { pushedSteps: applied.value.roll.pushedSteps }),
+      ...(applied.value.roll.pushedStress ? { pushedStress: { ...applied.value.roll.pushedStress } } : {})
     } : null,
     card: applied.value.card ?? null,
     actorEntries: applied.value.actorEntries ?? [],
-    doom: applied.value.doom ?? null
+    doom: applied.value.doom ?? null,
+    stressHits: applied.value.stressHits ?? []
   });
 }
 

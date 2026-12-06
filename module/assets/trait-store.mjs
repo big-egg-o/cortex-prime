@@ -21,13 +21,14 @@
 
 import TraitStoreData, { TRAIT_STORE_SCHEMA_VERSION } from "../data/settings/temporary-traits.mjs";
 import { dispatchTraitStoreRequest, emptyTraitStore, usedD4ComplicationIds } from "../rules/trait-store.mjs";
-import { holdsPlotPoints, ledgerEntryData } from "../plot-points/accounts.mjs";
+import { holdsPlotPoints, ledgerEntryData, readAccount, rollAccount } from "../plot-points/accounts.mjs";
 import { ACT_THROUGH_FLAG, ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitFacts } from "./card-traits.mjs";
 import { TRAIT_SET_MARKS, markedTraitSets } from "../rules/game-config.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
 import { getGameConfig, queueWorldChange, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { DOOM_POOL_SETTING, doomText, getDoomPool } from "../plot-points/doom-pool.mjs";
+import { pushStressChanges, stressSetOfType, takeStressChanges } from "../rules/stress.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
@@ -123,6 +124,9 @@ export function notifyTraitStoreResult(result) {
 
 /** The flag that marks a roll card whose hitch choice is finished (rule 18). */
 export const HITCHES_DONE_FLAG = "hitchesDone";
+
+/** The card flag counting hitches the GM activated against the roll's pushed stress (RQ-071 A). */
+export const PUSHED_STEPS_FLAG = "pushedStressSteps";
 
 /**
  * The GM side's query handler. Requests run one at a time, so each sees the previous write. It
@@ -240,8 +244,8 @@ function readRoll(request, user) {
   const message = (typeof messageId === "string") ? game.messages.get(messageId) : null;
   if ( message?.type !== "poolRoll" ) return null;
   const source = message.system.toObject();
-  const payer = source.pp?.payer ?? null;
-  const payerActor = (payer?.kind === "actor") ? game.actors.get(payer.actorId) : null;
+  const payer = rollAccount(message);
+  const payerActor = payer?.kind === "actor" ? readAccount(payer)?.actor : null;
   return {
     message,
     source,
@@ -249,6 +253,7 @@ function readRoll(request, user) {
       rolled: source.rolled,
       side: (payer?.kind === "bank") ? "gm" : "player",
       hitchesDone: message.getFlag(SYSTEM_ID, HITCHES_DONE_FLAG) === true,
+      pushedSteps: Number(message.getFlag(SYSTEM_ID, PUSHED_STEPS_FLAG)) || 0,
       settled: source.pp?.settled === true,
       usedD4Ids: usedD4ComplicationIds(source.pool, rollerKeyOf(message)),
       payerKey: payerActor?.uuid ?? null,
@@ -331,8 +336,25 @@ async function processRequest(request, user) {
     sender: { userId: user.id, isGM: user.isGM }, request, store, actors, roll: roll?.facts ?? null, card: card?.facts ?? null
   });
   if ( !result.ok ) return result;
-  const { store: next, payment, removedIds, replayed, warnings, changes, takenOut, actorEntries, doom } = result.value;
+  const { store: next, payment, removedIds, replayed, warnings, changes, takenOut, doom } = result.value;
   if ( replayed ) return { ok: true, value: { revision: next.revision, removedIds, replayed, warnings } };
+  let actorEntries = result.value.actorEntries;
+  let stressTaken = [];
+  if ( result.value.stressHits?.length ) {
+    const taken = stressFromConsequence(result.value.stressHits);
+    if ( !taken.ok ) return taken;
+    for ( const hit of taken.value ) actorDocs[hit.actorKey] ??= hit.actor;
+    actorEntries = [...actorEntries, ...taken.value.flatMap(hit => hit.entries)];
+    stressTaken = taken.value.map(hit => ({ name: hit.actor.name, ...hit.outcome }));
+  }
+  let pushedStress = null;
+  if ( result.value.roll?.pushedStress ) {
+    pushedStress = pushedStressStep(result.value.roll.pushedStress);
+    if ( pushedStress.ok ) {
+      actorDocs[pushedStress.value.actorKey] ??= pushedStress.value.actor;
+      actorEntries = [...actorEntries, ...pushedStress.value.entries];
+    }
+  }
   try {
     let cardUpdate = null;
     if ( result.value.roll ) cardUpdate = rollCardUpdate(roll, result.value.roll);
@@ -347,20 +369,90 @@ async function processRequest(request, user) {
     console.error(err);
     return fail("WRITE_FAILED");
   }
-  return { ok: true, value: { revision: next.revision, removedIds, replayed: false, payment, warnings, changes, takenOut } };
+  const pushed = pushedStress ? (pushedStress.ok ? { name: pushedStress.value.actor.name, ...pushedStress.value.outcome } : { code: pushedStress.code }) : null;
+  return { ok: true, value: {
+    revision: next.revision, removedIds, replayed: false, payment, warnings, changes, takenOut, pushedStress: pushed, stressTaken
+  } };
+}
+
+/**
+ * The entries of actor stress and trauma sets a changed track writes: each entry that is new or differs.
+ * @returns {import("../rules/trait-store.mjs").ActorEntryChange[]}
+ */
+function trackEntries(actorKey, system, traits) {
+  const entries = [];
+  for ( const [setId, { entries: list }] of Object.entries(traits) ) {
+    const stored = system.traits?.[setId]?.entries ?? [];
+    for ( const entry of list ) {
+      const before = stored.find(e => e.id === entry.id);
+      if ( before && foundry.utils.objectsEqual(before, entry) ) continue;
+      entries.push({ actorKey, setId, entryId: entry.id, entry });
+    }
+  }
+  return entries;
+}
+
+/**
+ * The stress a card's consequence gives (Stress, MOD, p. 39; RQ-070 reading C), worked out in order
+ * on each PC's data so two hits on one PC add up. Any refusal refuses the whole request.
+ * @param {{actorKey: string, setId: string, typeId: string, incoming: number}[]} hits
+ * @returns {import("../rules/types.mjs").EngineResult<{actor: Actor, actorKey: string, entries: object[], outcome: object}[]>}
+ */
+function stressFromConsequence(hits) {
+  const config = getGameConfig();
+  const systems = new Map();
+  const out = [];
+  for ( const { actorKey, setId, typeId, incoming } of hits ) {
+    const actor = actorFromKey(actorKey);
+    if ( !actor || (actor.type !== "pc") ) return fail("STRESS_NEEDS_PC");
+    if ( !systems.has(actorKey) ) systems.set(actorKey, { before: actor.system.toObject(), now: actor.system.toObject() });
+    const state = systems.get(actorKey);
+    const change = takeStressChanges(config, state.now, { setId, typeId, incoming }, () => foundry.utils.randomID());
+    if ( !change.ok ) return change;
+    state.now = { ...state.now, traits: { ...state.now.traits, ...change.value.traits } };
+    out.push({ actor, actorKey, entries: [], outcome: change.value.outcome });
+  }
+  // One list of changed entries per PC, from its data before and after every hit.
+  for ( const [actorKey, { before, now }] of systems ) {
+    const changed = Object.fromEntries(Object.keys(now.traits).filter(id => now.traits[id] !== before.traits?.[id])
+      .map(id => [id, now.traits[id]]));
+    out.find(hit => hit.actorKey === actorKey).entries = trackEntries(actorKey, before, changed);
+  }
+  return { ok: true, value: out };
+}
+
+/**
+ * The step-up of a roll's pushed stress once the GM finishes its hitches (Pushing Stress, MOD,
+ * p. 40; RQ-071 A), as entries to write with the rest of the request. A failure leaves the
+ * stress as it is and is reported, so the GM can adjust by hand; it never blocks the hitch choice.
+ * @param {{actorKey: string|null, typeId: string|null, hitches: number}} pushed
+ * @returns {import("../rules/types.mjs").EngineResult<{actor: Actor, actorKey: string,
+ *   entries: import("../rules/trait-store.mjs").ActorEntryChange[], outcome: object}>}
+ */
+function pushedStressStep({ actorKey, typeId, hitches }) {
+  const actor = actorKey ? actorFromKey(actorKey) : null;
+  if ( !actor || !typeId ) return fail("ACTOR_NOT_FOUND");
+  const config = getGameConfig();
+  const system = actor.system.toObject();
+  const setId = stressSetOfType(config, system, typeId);
+  if ( !setId ) return fail("NOT_A_STRESS_TYPE");
+  const change = pushStressChanges(config, system, { setId, typeId, hitches }, () => foundry.utils.randomID());
+  if ( !change.ok ) return change;
+  return { ok: true, value: { actor, actorKey, entries: trackEntries(actorKey, system, change.value.traits), outcome: change.value.outcome } };
 }
 
 /**
  * The update of a roll card after hitches or opportunities: its dice, the hitch lines that wait for
  * its settlement, and the mark that the hitch choice is finished.
  * @param {{message: ChatMessage, source: object}} roll
- * @param {{rolled: object[], pendingLines: object[], hitchesDone?: boolean}} change
+ * @param {{rolled: object[], pendingLines: object[], hitchesDone?: boolean, pushedSteps?: number}} change
  * @returns {object}
  */
 function rollCardUpdate(roll, change) {
   const update = { _id: roll.message.id, "system.rolled": change.rolled };
   if ( change.pendingLines.length ) update["system.pp.otherLines"] = [...(roll.source.pp?.otherLines ?? []), ...change.pendingLines];
   if ( change.hitchesDone ) update[`flags.${SYSTEM_ID}.${HITCHES_DONE_FLAG}`] = true;
+  if ( change.pushedSteps ) update[`flags.${SYSTEM_ID}.${PUSHED_STEPS_FLAG}`] = change.pushedSteps;
   return update;
 }
 

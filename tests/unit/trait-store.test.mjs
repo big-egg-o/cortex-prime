@@ -101,7 +101,7 @@ describe("the trait store (ADR-057, step 4.8a)", () => {
     const again = run(PLAYER, req, first.store).value;
     expect(again).toEqual({
       store: first.store, payment: null, removedIds: [], replayed: true, warnings: [], changes: [], takenOut: [], roll: null, card: null,
-      actorEntries: [], doom: null
+      actorEntries: [], doom: null, stressHits: []
     });
     expect(run(GM, req, first.store)).toEqual(refused("ACTION_ID_REUSED"));
   });
@@ -779,5 +779,64 @@ describe("signature assets and relationships (step 4.9, ADR-058)", () => {
     for ( const action of ["loseSignatureAsset", "recoverSignatureAsset", "createRelationship", "borrowSignatureAsset"] ) {
       expect(TRAIT_STORE_ACTIONS[action]).toBe("owner");
     }
+  });
+});
+
+describe("pushed stress on the roll card (Pushing Stress, MOD, p. 40; RQ-071 A)", () => {
+  const pushedDie = (dieId, size, result) => ({
+    ...die(dieId, size, result), source: { kind: "pushedStress", actorId: ANA, traitId: "fatigue000000000", label: "Fatigue" }
+  });
+
+  it("adds up hitches on the pushed stress and names it for the step-up when the choice is finished", () => {
+    const roll = playerRoll([pushedDie("d1", 10, 5), die("d2", 8, 1), die("d3", 6, 1)]);
+    const first = run(GM, request("activateHitches", {
+      allocations: [{ hitchIds: ["d2"], target: { kind: "pushedStress" } }], finish: false
+    }), emptyTraitStore(), ACTORS, roll).value;
+    expect(first.roll).toMatchObject({ pushedSteps: 1, hitchesDone: false });
+    expect(first.roll.pushedStress).toBeUndefined();
+    expect(first.roll.pendingLines.map(l => l.reason)).toEqual(["HITCH_PUSHED_STRESS"]);
+    const second = run(GM, request("activateHitches", {
+      allocations: [{ hitchIds: ["d3"], target: { kind: "pushedStress" } }], finish: true
+    }, 1), first.store, ACTORS, { ...roll, rolled: first.roll.rolled, pushedSteps: 1 }).value;
+    expect(second.roll).toMatchObject({ pushedSteps: 2, hitchesDone: true });
+    expect(second.roll.pushedStress).toEqual({ actorKey: ANA, typeId: "fatigue000000000", hitches: 2 });
+  });
+
+  it("the roller finishes a roll with pushed stress and no hitches: one step, nothing to pay", () => {
+    const roll = playerRoll([pushedDie("d1", 8, 5), die("d2", 6, 3)], { senderOwnsCard: true });
+    const result = run(PLAYER, request("activateHitches", { allocations: [], finish: true }), emptyTraitStore(), ACTORS, roll).value;
+    expect(result.roll.pushedStress).toEqual({ actorKey: ANA, typeId: "fatigue000000000", hitches: 0 });
+    expect(result.roll.pendingLines).toEqual([]);
+    expect(result.payment).toBeNull();
+  });
+});
+
+describe("stress as a card's consequence (Stress, MOD, p. 39; RQ-070 reading C)", () => {
+  it("the GM gives one consequence as stress and another as a complication, in one request", () => {
+    const card = cardFacts({
+      holderKey: ANA,
+      offered: [{ key: "stayIn:e1", size: 10, cause: "stayIn", required: true }, { key: "contest:e2", size: 6, cause: "contest", required: true }]
+    });
+    const result = run(GM, request("applyConsequence", { messageId: "msg", items: [
+      { key: "stayIn:e1", target: { kind: "stress", setId: "stressSet0000000", typeId: "fatigue000000000" } },
+      { key: "contest:e2", target: { kind: "new", id: id("Pinned"), name: "Pinned" } }
+    ] }), emptyTraitStore(), ACTORS, null, card).value;
+    expect(result.stressHits).toEqual([
+      { key: "stayIn:e1", actorKey: ANA, setId: "stressSet0000000", typeId: "fatigue000000000", incoming: 10 }
+    ]);
+    expect(result.store.traits).toEqual([expect.objectContaining({ name: "Pinned", dice: [6] })]);
+    expect(result.card).toEqual({ consequenceKeys: ["stayIn:e1", "contest:e2"] });
+  });
+
+  it("stress alone writes no complication; a side without a character can't take stress", () => {
+    const offered = [{ key: "failedTest", size: 6, cause: "failedTest", required: false }];
+    const alone = run(GM, request("applyConsequence", { messageId: "msg", items: [
+      { key: "failedTest", target: { kind: "stress", setId: "stressSet0000000", typeId: "fatigue000000000" } }
+    ] }), emptyTraitStore(), ACTORS, null, cardFacts({ type: "test", holderKey: ANA, offered })).value;
+    expect(alone.store.traits).toEqual([]);
+    expect(alone.stressHits).toHaveLength(1);
+    expect(run(GM, request("applyConsequence", { messageId: "msg", items: [
+      { key: "failedTest", target: { kind: "stress", setId: "stressSet0000000", typeId: "fatigue000000000" } }
+    ] }), emptyTraitStore(), ACTORS, null, cardFacts({ type: "test", holderKey: null, offered }))).toEqual(refused("STRESS_NEEDS_PC"));
   });
 });

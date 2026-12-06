@@ -380,6 +380,7 @@ export const SHUT_DOWN_REASONS = Object.freeze(["manual", STATEMENT_SHUT_DOWN_RE
  *   talent's description (rules 13 and 20)
  * @property {{setId: string, traitIds: string[]}} [highlights] - the two targets of a distinction
  * @property {boolean} [highlightsApplied] - creation step already taken
+ * @property {boolean} [takenOut] - a stress type that stressed the PC out, or trauma past d12 (ADR-061)
  * @property {string} [statement] - set entries only: (MOD) Trait Statements (rule 16)
  * @property {boolean} [challenged] - set entries only: the statement is challenged and not yet
  *   resolved
@@ -440,6 +441,7 @@ export const SHUT_DOWN_REASONS = Object.freeze(["manual", STATEMENT_SHUT_DOWN_RE
 
 /**
  * Who pays or receives a roll's plot points (Plot Points P1): a character, or the GM's bank.
+ * actorId is a world PC id or the actor UUID of an unlinked token.
  * @typedef {{kind: "actor", actorId: string} | {kind: "bank"}} AccountRef
  */
 

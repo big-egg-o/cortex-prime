@@ -10,7 +10,7 @@
 
 import { contestConsequence, contestPpOptions, testResult, testStayInOption } from "../rules/index.mjs";
 import { sideActor } from "../contest/records.mjs";
-import { changePlotPoints, holdsPlotPoints, readAccount } from "./accounts.mjs";
+import { changePlotPoints, holdsPlotPoints, pcAccount, readAccount } from "./accounts.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
@@ -32,7 +32,11 @@ export function contestPpRecord(message) {
  *   own (P1), a side with no actor included
  */
 export function bankSides(sides) {
-  return sides.filter(side => !holdsPlotPoints(sideActor(side))).map(side => side.key);
+  return sides.filter(side => {
+    if ( !side.actorUuid ) return true;
+    const actor = sideActor(side);
+    return actor && !holdsPlotPoints(actor);
+  }).map(side => side.key);
 }
 
 /**
@@ -43,7 +47,7 @@ export function bankSides(sides) {
 function accountOf(target, sides) {
   if ( target.kind === "bank" ) return { kind: "bank" };
   const actor = sideActor(sides.find(side => side.key === target.side));
-  return holdsPlotPoints(actor) ? { kind: "actor", actorId: actor.id } : null;
+  return pcAccount(actor);
 }
 
 /**

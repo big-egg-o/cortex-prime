@@ -670,7 +670,7 @@ describe("edge cases", () => {
     const rolled = roll("d8:1", "d6:3");
     const twisted = comp("Twisted", 6);
     const result = applyHitches({ rolled, side: "player", allocations: [], complications: [twisted] }).value;
-    expect(result).toEqual({ rolled, complications: [twisted], changes: [], takenOut: [], ppLines: [] });
+    expect(result).toEqual({ rolled, complications: [twisted], changes: [], takenOut: [], pushedSteps: 0, ppLines: [] });
     expect(result.rolled).not.toBe(rolled);
   });
 
@@ -774,5 +774,43 @@ describe("edge cases", () => {
     expect(loseSignatureAsset({ dice: [7] }, { outOfAction: true })).toEqual(refused("INVALID_DIE_SIZE"));
     const twice = loseSignatureAsset(loseSignatureAsset({ dice: [8] }, { outOfAction: true }).value, { outOfAction: true });
     expect(twice.value.lost).toEqual({ outOfAction: true, preLossDice: [8] });
+  });
+});
+
+describe("hitches on pushed stress (Pushing Stress, MOD, p. 40; RQ-071 reading A)", () => {
+  const pushedRoll = (...specs) => {
+    const rolled = roll(...specs);
+    rolled[0].source = { kind: "pushedStress", actorId: "Actor.Ana0000000000000", traitId: "fatigue000000000", label: "Fatigue" };
+    return rolled;
+  };
+
+  it("counts each hitch the GM puts on the pushed stress, for one plot point and no complication", () => {
+    const rolled = pushedRoll("d10:6", "d8:1", "d6:1", "d4:3");
+    const result = applyHitches({ rolled, side: "player", allocations: [{ hitchIds: ["r1", "r2"], target: { kind: "pushedStress" } }], complications: [] });
+    expect(result.value.pushedSteps).toBe(2);
+    expect(result.value.complications).toEqual([]);
+    expect(result.value.rolled.map(d => d.state)).toEqual(["available", "hitch-activated", "hitch-activated", "available"]);
+    expect(result.value.ppLines).toEqual([{
+      reason: "HITCH_PUSHED_STRESS", direction: "gain", amount: 1, label: "Fatigue", sourceId: "fatigue000000000", usableThisRoll: false
+    }]);
+  });
+
+  it("can split hitches between pushed stress and a complication, in allocation order", () => {
+    const rolled = pushedRoll("d10:6", "d8:1", "d6:1");
+    const result = applyHitches({ rolled, side: "player", complications: [], allocations: [
+      { hitchIds: ["r1"], target: { kind: "new", id: id("Winded"), name: "Winded", holder: { kind: "unassigned" } } },
+      { hitchIds: ["r2"], target: { kind: "pushedStress" } }
+    ] }).value;
+    expect(result.pushedSteps).toBe(1);
+    expect(result.ppLines.map(l => l.reason)).toEqual(["HITCH_COMPLICATION", "HITCH_PUSHED_STRESS"]);
+  });
+
+  it("refuses a roll without pushed stress, and the pushed stress twice", () => {
+    expect(applyHitches({ rolled: roll("d8:1", "d6:4"), side: "player", allocations: [{ hitchIds: ["r0"], target: { kind: "pushedStress" } }], complications: [] }))
+      .toEqual({ ok: false, code: "NO_PUSHED_STRESS" });
+    const rolled = pushedRoll("d10:6", "d8:1", "d6:1");
+    expect(applyHitches({ rolled, side: "player", complications: [], allocations: [
+      { hitchIds: ["r1"], target: { kind: "pushedStress" } }, { hitchIds: ["r2"], target: { kind: "pushedStress" } }
+    ] })).toEqual({ ok: false, code: "DUPLICATE_TARGET" });
   });
 });
