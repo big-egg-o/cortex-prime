@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import {
-  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, traumaAfterStressOut
+  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -306,5 +306,95 @@ describe("stressPoolChoices (Stress, MOD, p. 39; RQ-059 A)", () => {
     expect(stressPoolChoices(config, [{ actorKey: "A", name: "Ada", system: at(8) }], "A")).toEqual([]);
     config.mods.stress.enabled = false;
     expect(stressPoolChoices(config, holders, null)).toEqual([]);
+  });
+});
+
+describe("Recovery tests on stress and trauma (MOD, Handbook pp. 40–41; RQ-061 A, RQ-062 A)", () => {
+  const with2 = (h, stressDie, traumaDie, extra = {}) => apply(h.system, {
+    [h.stress.id]: { entries: [{ id: "s000000000000001", defId: h.typeId, name: "Fatigue", dice: stressDie ? [stressDie] : [], ...extra }] },
+    [h.trauma.id]: { entries: [{ id: "t000000000000001", defId: h.trauma.traits[0].id, name: "Fatigue", dice: traumaDie ? [traumaDie] : [], tags: ["keep"] }] }
+  });
+
+  it("stress beaten with a larger effect die is gone, otherwise it steps down once", () => {
+    expect(trackAfterRecovery("stress", 8, { beaten: true, effect: 10 }).value).toEqual({ die: null, pastD12: false, gmOption: false });
+    expect(trackAfterRecovery("stress", 8, { beaten: true, effect: 8 }).value).toEqual({ die: 6, pastD12: false, gmOption: false });
+    expect(trackAfterRecovery("stress", 4, { beaten: true, effect: 4 }).value.die).toBeNull();
+    expect(trackAfterRecovery("stress", 8, { beaten: true, effect: 6, hitches: 1 }).value).toEqual({ die: 6, pastD12: false, gmOption: true });
+    expect(trackAfterRecovery("stress", 8, { beaten: true })).toEqual({ ok: false, code: "INVALID_EFFECT_DIE" });
+  });
+
+  it("trauma beaten only steps down once, whatever the effect die (RQ-062 A)", () => {
+    expect(trackAfterRecovery("trauma", 8, { beaten: true, effect: 12 }).value).toEqual({ die: 6, pastD12: false, gmOption: false });
+    expect(trackAfterRecovery("trauma", 6, { beaten: true }).value.die).toBe(4);
+    expect(trackAfterRecovery("trauma", 4, { beaten: true }).value.die).toBeNull();
+    expect(trackAfterRecovery("trauma", 6, { beaten: true, hitches: 2 }).value).toEqual({ die: 4, pastD12: false, gmOption: true });
+  });
+
+  it("ST-08 and ST-09: a failed test changes nothing, each hitch steps the die up, past d12 is reported", () => {
+    expect(trackAfterRecovery("trauma", 8, { beaten: false }).value).toEqual({ die: 8, pastD12: false, gmOption: false });
+    expect(trackAfterRecovery("trauma", 6, { beaten: false, hitches: 3 }).value).toEqual({ die: 12, pastD12: false, gmOption: false });
+    expect(trackAfterRecovery("trauma", 12, { beaten: false, hitches: 1 }).value).toEqual({ die: 12, pastD12: true, gmOption: false });
+    expect(trackAfterRecovery("stress", 6, { beaten: false, hitches: -1 })).toEqual({ ok: false, code: "INVALID_RECOVERY_HITCHES" });
+    expect(trackAfterRecovery("trauma", 5, { beaten: false })).toEqual({ ok: false, code: "INVALID_STRESS_RATING" });
+    expect(trackAfterRecovery("other", 6, { beaten: false })).toEqual({ ok: false, code: "INVALID_INPUT" });
+  });
+
+  it("writes a trauma recovery to the PC, keeping the entry and its other fields", () => {
+    const h = harm();
+    const system = with2(h, null, 6);
+    const down = recoverTrackChanges(h.config, system, { track: "trauma", setId: h.trauma.id, typeId: h.trauma.traits[0].id, beaten: true }, h.makeId);
+    expect(down.value.outcome).toEqual({ track: "trauma", die: 4, stressedOut: false, trauma: 4, outOfGame: false, gmOption: false });
+    expect(down.value.traits[h.trauma.id].entries[0]).toEqual({ id: "t000000000000001", defId: h.trauma.traits[0].id, name: "Fatigue", dice: [4], tags: ["keep"] });
+    const gone = recoverTrackChanges(h.config, apply(system, down.value.traits),
+      { track: "trauma", setId: h.trauma.id, typeId: h.trauma.traits[0].id, beaten: true }, h.makeId);
+    expect(gone.value.traits[h.trauma.id].entries[0].dice).toEqual([]);
+    expect(system.traits[h.trauma.id].entries[0].dice).toEqual([6]);
+  });
+
+  it("trauma failed past d12 takes the PC out of the game", () => {
+    const h = harm();
+    const result = recoverTrackChanges(h.config, with2(h, null, 12),
+      { track: "trauma", setId: h.trauma.id, typeId: h.trauma.traits[0].id, beaten: false, hitches: 1 }, h.makeId);
+    expect(result.value.outcome.outOfGame).toBe(true);
+    expect(harmStatus(h.config, apply(with2(h, null, 12), result.value.traits)).outOfGame).toBe(true);
+  });
+
+  it("stress failed past d12 stresses the PC out with trauma, as any stress does", () => {
+    const h = harm();
+    const result = recoverTrackChanges(h.config, with2(h, 12, null),
+      { track: "stress", setId: h.stress.id, typeId: h.typeId, beaten: false, effect: 6, hitches: 2 }, h.makeId);
+    expect(result.value.outcome).toEqual({ track: "stress", die: 12, stressedOut: true, trauma: 6, outOfGame: false, gmOption: false });
+    expect(result.value.traits[h.stress.id].entries[0]).toMatchObject({ dice: [12], takenOut: true });
+  });
+
+  it("refuses a PC out of the scene or the game, a type with no die, and switched-off mods", () => {
+    const h = harm();
+    const stressTest = { track: "stress", setId: h.stress.id, typeId: h.typeId, beaten: true, effect: 6 };
+    expect(recoverTrackChanges(h.config, with2(h, 12, 6, { takenOut: true }), stressTest, h.makeId))
+      .toEqual({ ok: false, code: "STRESSED_OUT_RECOVERY" });
+    expect(recoverTrackChanges(h.config, with2(h, 8, null), { ...stressTest, track: "trauma", setId: h.trauma.id, typeId: h.trauma.traits[0].id }, h.makeId))
+      .toEqual({ ok: false, code: "NO_HARM_TO_RECOVER" });
+    expect(recoverTrackChanges(h.config, h.system, stressTest, h.makeId)).toEqual({ ok: false, code: "NO_HARM_TO_RECOVER" });
+    expect(recoverTrackChanges(h.config, with2(h, 8, null), { ...stressTest, setId: h.trauma.id }, h.makeId))
+      .toEqual({ ok: false, code: "NOT_A_TRACK_TYPE" });
+    h.config.mods.trauma.enabled = false;
+    expect(recoverTrackChanges(h.config, with2(h, 8, 6), { ...stressTest, track: "trauma", setId: h.trauma.id }, h.makeId))
+      .toEqual({ ok: false, code: "TRAUMA_OFF" });
+    h.config.mods.stress.enabled = false;
+    expect(recoverTrackChanges(h.config, with2(h, 8, 6), stressTest, h.makeId)).toEqual({ ok: false, code: "STRESS_OFF" });
+  });
+
+  it("offers the roller's own d4 trauma for their own pool, like d4 stress, and no one else's (RQ-061 A)", () => {
+    const h = harm();
+    const holders = [{ actorKey: "R", name: "Rex", system: with2(h, null, 4) }, { actorKey: "A", name: "Ada", system: with2(h, null, 4) }];
+    const traumaId = h.trauma.traits[0].id;
+    expect(traumaTypes(h.config, holders[0].system)).toEqual([{ setId: h.trauma.id, setName: h.trauma.name, typeId: traumaId, name: "Fatigue", die: 4 }]);
+    expect(stressPoolChoices(h.config, holders, "R")).toEqual([
+      { group: "own", traitId: `R#${traumaId}`, name: `Rex: ${h.trauma.name}: Fatigue`, kind: "stress", size: 4,
+        source: { kind: "stress", actorId: "R", traitId: traumaId, label: `Rex: ${h.trauma.name}: Fatigue` }, warnings: [], d4Gain: true }
+    ]);
+    expect(stressPoolChoices(h.config, [{ actorKey: "R", name: "Rex", system: with2(h, null, 8) }], "R")).toEqual([]);
+    h.config.mods.trauma.enabled = false;
+    expect(stressPoolChoices(h.config, holders, "R")).toEqual([]);
   });
 });

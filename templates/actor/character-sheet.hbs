@@ -168,6 +168,11 @@
             data-tooltip="{{localize "CORTEX.Sheet.Stress.PushType" type=this.label}}"
             aria-label="{{localize "CORTEX.Sheet.Stress.PushType" type=this.label}}">{{localize "CORTEX.Sheet.Stress.Push"}}</button>
           {{/if}}
+          {{#if (and ../recoverTrack this.dice.length)}}
+          <button type="button" class="cp-recover-track" data-action="recoverTrack" data-track="{{ ../recoverTrack }}"
+            data-tooltip="{{localize "CORTEX.Sheet.Recovery.RecoverType" type=this.label}}"
+            aria-label="{{localize "CORTEX.Sheet.Recovery.RecoverType" type=this.label}}">{{localize "CORTEX.Sheet.Recovery.Recover"}}</button>
+          {{/if}}
           {{#if ../canTakeStress}}
           <button type="button" class="cp-take-stress" data-action="takeStress"
             data-tooltip="{{localize "CORTEX.Sheet.Stress.TakeType" type=this.label}}"

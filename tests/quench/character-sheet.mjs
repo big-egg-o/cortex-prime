@@ -323,6 +323,46 @@ export function registerCharacterSheetBatch(quench) {
           assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
         });
 
+        it("records recovery tests on stress and trauma from the sheet (pp. 40–41; RQ-062 A)", async () => {
+          let config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", newId);
+          config = addHarmTrack(config, "trauma", "Fatigue", newId);
+          const [stress, trauma] = config.traitSets.slice(-2);
+          await storeConfig(config);
+          const { system } = pcSystem();
+          system.traits[stress.id] = { entries: [{ id: newId(), defId: stress.traits[0].id, name: "Fatigue", dice: [8] }] };
+          system.traits[trauma.id] = { entries: [{ id: newId(), defId: trauma.traits[0].id, name: "Fatigue", dice: [6] }] };
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Recovery", type: "pc", system, flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }
+          });
+          const sheet = await openSheet(actor);
+          const dialog = foundry.applications.api.DialogV2;
+          const original = dialog.input;
+          const recover = async (setId, result) => {
+            dialog.input = async () => result;
+            const rendered = nextRender(sheet);
+            sheet.element.querySelector(`[data-set-id="${setId}"] [data-action="recoverTrack"]`).click();
+            await rendered;
+          };
+          const dice = setId => storedSystem(actor).traits[setId].entries[0].dice;
+          try {
+            // Trauma beaten steps down once even with a large effect die (RQ-062 A).
+            await recover(trauma.id, { beaten: "true", hitches: "0" });
+            assert.deepEqual(dice(trauma.id), [4]);
+            // A failed test with two hitches steps it up twice.
+            await recover(trauma.id, { beaten: "false", hitches: "2" });
+            assert.deepEqual(dice(trauma.id), [8]);
+            // Stress beaten with a smaller effect die steps down; a larger one removes it.
+            await recover(stress.id, { beaten: "true", effect: "6", hitches: "0" });
+            assert.deepEqual(dice(stress.id), [6]);
+            await recover(stress.id, { beaten: "true", effect: "8", hitches: "0" });
+            assert.deepEqual(dice(stress.id), []);
+          } finally {
+            dialog.input = original;
+          }
+          assert.notExists(sheet.element.querySelector(`[data-set-id="${stress.id}"] [data-action="recoverTrack"]`));
+          assert.exists(sheet.element.querySelector(`[data-set-id="${trauma.id}"] [data-action="recoverTrack"][data-track="trauma"]`));
+        });
+
         it("saves and applies a distinction's highlights once from the PC edit sheet", async () => {
           const config = defaultGameConfig();
           config.mods.highlightTraits.enabled = true;
