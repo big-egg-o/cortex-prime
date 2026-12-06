@@ -265,6 +265,19 @@ describe("hitches and opportunities on the roll card (step 4.8b)", () => {
     expect(result.payment.lines).toHaveLength(1);
   });
 
+  it("hitches feed the doom pool once per roll, also across requests (RQ-065 A)", () => {
+    const roll = playerRoll([die("d1", 6, 1), die("d2", 6, 1), die("d3", 8, 5)], { doom: [6, 6] });
+    const result = run(GM, request("activateHitches", {
+      allocations: [{ hitchIds: ["d1", "d2"], target: { kind: "doom" } }], finish: false
+    }), emptyTraitStore(), ACTORS, roll).value;
+    expect(result.doom).toEqual([6, 6, 8]);
+    expect(result.roll.pendingLines).toEqual([expect.objectContaining({ reason: "HITCH_DOOM", label: "d8" })]);
+    const again = playerRoll([die("d1", 6, 1), die("d2", 6, 1), die("d3", 8, 5)], { doom: [6, 6, 8], doomFed: true });
+    expect(run(GM, request("activateHitches", {
+      allocations: [{ hitchIds: ["d1"], target: { kind: "doom", stepSize: 8 } }], finish: true
+    }), emptyTraitStore(), ACTORS, again)).toEqual(refused("DUPLICATE_TARGET"));
+  });
+
   it("a botch makes one complication from every die and pays nothing", () => {
     const roll = playerRoll([die("d1", 8, 1), die("d2", 6, 1)]);
     const result = run(GM, request("activateHitches", {

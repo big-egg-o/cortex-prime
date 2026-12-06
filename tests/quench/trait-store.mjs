@@ -293,7 +293,7 @@ export function registerTraitStoreBatch(quench) {
         });
       });
 
-      describe("hitches into the doom pool (Doom Pool (MOD), DM-03)", () => {
+      describe("hitches into the doom pool (Doom Pool (MOD), DM-03 to DM-05; RQ-065, RQ-066)", () => {
         let config, stored;
         before(() => {
           config = getGameConfig();
@@ -305,7 +305,7 @@ export function registerTraitStoreBatch(quench) {
           await setGameConfig(config);
         });
 
-        it("a single hitch on a d10 adds a d10 to the doom pool and the roller's PP waits for Settle", async () => {
+        it("a single hitch on a d10 adds a d10, several hitches act once, and the roller's PP waits for Settle", async () => {
           const draft = getGameConfig();
           draft.mods.doomPool = { enabled: true };
           assert.isTrue((await setGameConfig(draft)).ok);
@@ -313,10 +313,6 @@ export function registerTraitStoreBatch(quench) {
           const pc = await createActor("pc", "Ana", { plotPoints: 0 });
           const message = await rollCard([customDie("d1", 10), customDie("d2", 8), customDie("d3", 6)], [1, 5, 4], pc);
           const several = await rollCard([customDie("d1", 10), customDie("d2", 8), customDie("d3", 6)], [1, 1, 4], pc);
-          const pending = await sendTraitStoreRequest("activateHitches", {
-            messageId: several.id, allocations: [{ hitchIds: ["d1"], target: { kind: "doom" } }], finish: true
-          });
-          assert.deepEqual(pending, { ok: false, code: "RULING_PENDING" });
           const [result, edit] = await Promise.all([
             sendTraitStoreRequest("activateHitches", {
               messageId: message.id, allocations: [{ hitchIds: ["d1"], target: { kind: "doom" } }], finish: true
@@ -332,6 +328,18 @@ export function registerTraitStoreBatch(quench) {
           await applyCardChange(message, { action: "confirm" });
           assert.isTrue((await settleRollPp(message)).ok);
           assert.equal(pc.system.plotPoints, 1);
+
+          // RQ-065 A and RQ-066 A: several hitches act once per roll; the larger steps, the rest step again.
+          const feed = (hitchIds, stepSize, finish = false) => sendTraitStoreRequest("activateHitches", {
+            messageId: several.id, allocations: [{ hitchIds, target: { kind: "doom", stepSize } }], finish
+          });
+          assert.deepEqual(await feed(["d1", "d2"], 10), { ok: false, code: "DOOM_D12_STEP" });
+          assert.deepEqual(await feed(["d2"], 6), { ok: false, code: "DOOM_STEP_SMALLER" });
+          const stepped = await feed(["d2"], 10);
+          assert.isTrue(stepped.ok, stepped.code);
+          assert.deepEqual(getDoomPool(), [6, 10, 10, 12]);
+          assert.deepEqual(several.system.pp.otherLines.map(l => [l.reason, l.label]), [["HITCH_DOOM", "d12"]]);
+          assert.deepEqual(await feed(["d1"], null, true), { ok: false, code: "DUPLICATE_TARGET" });
         });
       });
 

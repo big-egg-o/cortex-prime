@@ -116,7 +116,7 @@ export function notifyTraitStoreResult(result) {
     }
     return true;
   }
-  const key = [`CORTEX.Assets.Errors.${result?.code}`, `CORTEX.PlotPoints.Errors.${result?.code}`]
+  const key = [`CORTEX.Assets.Errors.${result?.code}`, `CORTEX.PlotPoints.Errors.${result?.code}`, `CORTEX.Doom.Errors.${result?.code}`]
     .find(k => game.i18n.has(k));
   ui.notifications.warn(key ? game.i18n.localize(key) : String(result?.code));
   return false;
@@ -258,7 +258,8 @@ function readRoll(request, user) {
       usedD4Ids: usedD4ComplicationIds(source.pool, rollerKeyOf(message)),
       payerKey: payerActor?.uuid ?? null,
       senderOwnsCard: message.canUserModify(user, "update"),
-      doom: modEnabled(getGameConfig(), "doomPool") ? getDoomPool() : null
+      doom: modEnabled(getGameConfig(), "doomPool") ? getDoomPool() : null,
+      doomFed: (source.pp?.otherLines ?? []).some(line => line.reason === "HITCH_DOOM")
     }
   };
 }

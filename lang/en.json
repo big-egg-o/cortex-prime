@@ -658,7 +658,7 @@
       "StepUp": "Step this d{size} up once",
       "Spend": "Spend this d{size}",
       "SpendPp": "Spend as 1 PP",
-      "Hint": "A PP costs the d6, or the smallest larger die. A d12 can't be stepped up. Set the starting dice by hand. A single hitch can add its die from the roll card.",
+      "Hint": "A PP costs the d6, or the smallest larger die. A d12 can't be stepped up. Set the starting dice by hand. Hitches can feed the pool once per roll from the roll card.",
       "SelectDie": "Select d{size} for a scene effect",
       "SceneSpend": "Scene effect",
       "SceneHint": "Choose one die above, or two to end the scene. The GM narrates the effect.",
@@ -683,9 +683,9 @@
         "split": "Usually d10 or d12, with at least one PC in each group.",
         "endScene": "Usually two d12s. The GM describes how the scene ends."
       },
-      "FromHitch": "Add {die} to the doom pool",
+      "FromHitch": "Doom pool: add a die the size of the largest hitch",
       "Log": {
-        "FromHitch": "Doom pool: a hitch added its die, now {pool}",
+        "FromHitch": "Doom pool: hitches fed the pool, now {pool}",
         "Added": "Doom pool: {die} added, now {pool}",
         "Stepped": "Doom pool: {die} stepped up, now {pool}",
         "Spent": "Doom pool: {die} spent, now {pool}",
@@ -700,8 +700,11 @@
         "DOOM_D12_STEP": "A d12 in the doom pool can't be stepped up.",
         "NO_DOOM_DIE_FOR_PP": "The doom pool has no d6 or larger die to spend as a PP.",
         "DOOM_DIE_NOT_FOUND": "That die isn't in the doom pool any more.",
-        "INVALID_DOOM_POOL": "The stored doom pool isn't a list of dice."
-      }
+        "INVALID_DOOM_POOL": "The stored doom pool isn't a list of dice.",
+        "DOOM_STEP_SMALLER": "A hitch can only step up a doom die of its own size or larger."
+      },
+      "StepFromHitch": "Doom pool: step up a {die}",
+      "FromHitchHint": "Doom pool: the largest chosen hitch adds a die of its size, or steps up a doom die of that size or larger. Each further hitch steps it once more. Once per roll, for 1 PP."
     },
     "PlotPoints": {
       "Title": "Plot points",

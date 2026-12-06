@@ -11,6 +11,7 @@
 import { holdsPlotPoints } from "../plot-points/accounts.mjs";
 import { getGameConfig } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
+import { getDoomPool } from "../plot-points/doom-pool.mjs";
 import { usedD4ComplicationIds } from "../rules/trait-store.mjs";
 import {
   HITCHES_DONE_FLAG, actorFromKey, getTraitStore, markedFactsOf, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest
@@ -108,20 +109,24 @@ export async function openHitchDialog(message) {
   const botch = message.system.rolled.every(d => d.hitch);
   const rollerKey = rollerKeyOf(message);
   const existing = getTraitStore().traits.filter(t => (t.kind === "complication") && (t.holder.actorId === rollerKey));
-  // Doom Pool (MOD, p. 32): a single hitch can add its die to the pool (several hitches: RQ-065).
-  const doomDie = (!botch && (open.length === 1) && modEnabled(getGameConfig(), "doomPool")
-    && (message.system.rolled.filter(d => d.hitch).length === 1)) ? open[0] : null;
+  // Doom Pool (MOD, p. 32; RQ-065 A, RQ-066 A): once per roll the chosen hitches add a die or step
+  // one up; the engine checks sizes. A botch can't feed the pool.
+  const doomFed = (message.system.pp?.otherLines ?? []).some(line => line.reason === "HITCH_DOOM");
+  const doomSizes = (!botch && !doomFed && modEnabled(getGameConfig(), "doomPool"))
+    ? [...new Set(getDoomPool())].filter(size => size < 12) : null;
   const pushed = pushedStressDie(message);
   const content = `
     ${botch ? `<p class="hint">${i18n.localize("CORTEX.Assets.Hitches.BotchHint")}</p>` : `<fieldset><legend>${i18n.localize("CORTEX.Assets.Hitches.Dice")}</legend>${dieChecks(open)}</fieldset>`}
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Target")}</label>
       <div class="form-fields"><select name="target">${options([
         ["new", i18n.localize("CORTEX.Assets.Hitches.New")],
-        ...(doomDie ? [["doom", i18n.format("CORTEX.Doom.FromHitch", { die: `d${doomDie.size}` })]] : []),
+        ...(doomSizes ? [["doom", i18n.localize("CORTEX.Doom.FromHitch")],
+          ...doomSizes.map(size => [`doom.${size}`, i18n.format("CORTEX.Doom.StepFromHitch", { die: `d${size}` })])] : []),
         ...existing.map(t => [t.id, `${i18n.localize("CORTEX.Assets.StepUp")}: ${t.name} d${t.dice[0]}`]),
         ...(pushed ? [["pushedStress", i18n.format("CORTEX.Assets.Hitches.PushedStress", { name: pushed.source.label })]] : [])
       ])}</select></div></div>
     ${pushed ? `<p class="hint">${i18n.localize("CORTEX.Assets.Hitches.PushedStressHint")}</p>` : ""}
+    ${doomSizes ? `<p class="hint">${i18n.localize("CORTEX.Doom.FromHitchHint")}</p>` : ""}
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Name")}</label>
       <div class="form-fields"><input type="text" name="name" autofocus></div></div>
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Finish")}</label>
@@ -135,6 +140,7 @@ export async function openHitchDialog(message) {
   if ( !hitchIds.length ) return false;
   let target;
   if ( data.target === "doom" ) target = { kind: "doom" };
+  else if ( String(data.target).startsWith("doom.") ) target = { kind: "doom", stepSize: Number(String(data.target).slice(5)) };
   else if ( data.target === "pushedStress" ) target = { kind: "pushedStress" };
   else if ( data.target === "new" ) {
     const name = String(data.name ?? "").trim();

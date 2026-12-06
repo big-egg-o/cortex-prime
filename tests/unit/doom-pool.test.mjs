@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doomAdd, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../../module/rules/doom-pool.mjs";
+import { doomAdd, doomFromHitch, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../../module/rules/doom-pool.mjs";
 
 describe("Doom Pool (MOD, Handbook p. 32)", () => {
   it("DM-03: a hitch on a d10 adds a d10", () => {
@@ -47,5 +47,30 @@ describe("Doom Pool (MOD, Handbook p. 32)", () => {
     doomStepUp(pool, 0);
     doomSpend(pool, 0);
     expect(pool).toEqual([10, 6]);
+  });
+});
+
+describe("doomFromHitch (Doom Pool, MOD, p. 32; RQ-065 A, RQ-066 A)", () => {
+  it("adds a die the size of the largest hitch die, stepped once per further hitch", () => {
+    expect(doomFromHitch([10, 10], [10])).toEqual({ ok: true, value: { dice: [10, 10, 10], die: 10, from: null } });
+    expect(doomFromHitch([6], [6, 6])).toEqual({ ok: true, value: { dice: [6, 8], die: 8, from: null } });
+    expect(doomFromHitch([], [4, 8, 6])).toEqual({ ok: true, value: { dice: [12], die: 12, from: null } });
+  });
+
+  it("steps a doom die of the same size or larger, once plus once per further hitch", () => {
+    expect(doomFromHitch([10, 10], [10], 10)).toEqual({ ok: true, value: { dice: [10, 12], die: 12, from: 10 } });
+    expect(doomFromHitch([6, 8], [6], 8)).toEqual({ ok: true, value: { dice: [6, 10], die: 10, from: 8 } });
+    expect(doomFromHitch([6], [4, 4], 6)).toEqual({ ok: true, value: { dice: [10], die: 10, from: 6 } });
+  });
+
+  it("refuses a smaller target, a missing one, a d12, steps past d12 and bad input", () => {
+    expect(doomFromHitch([8], [10], 8)).toEqual({ ok: false, code: "DOOM_STEP_SMALLER" });
+    expect(doomFromHitch([8], [6], 10)).toEqual({ ok: false, code: "DOOM_DIE_NOT_FOUND" });
+    expect(doomFromHitch([12], [6], 12)).toEqual({ ok: false, code: "DOOM_D12_STEP" });
+    expect(doomFromHitch([], [12, 4])).toEqual({ ok: false, code: "DOOM_D12_STEP" });
+    expect(doomFromHitch([6], [])).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
+    expect(doomFromHitch([6], [7])).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
+    expect(doomFromHitch([6], [6], 5)).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
+    expect(doomFromHitch([3], [6])).toEqual({ ok: false, code: "INVALID_DOOM_POOL" });
   });
 });
