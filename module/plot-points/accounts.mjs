@@ -9,6 +9,7 @@
 import { getGameConfig, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { changeBalance, ppChangeAllowed, startSession } from "../rules/plot-points.mjs";
+import { doomSessionOperations } from "./doom-pool.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
@@ -231,17 +232,23 @@ function startAsActiveGm(sender) {
   return pendingSession;
 }
 
-/** @returns {Promise<object>} the calculated session start, or the reason it failed */
+/**
+ * @returns {Promise<object>} the calculated session start, or the reason it failed. With the Doom
+ * Pool mod on, the bank isn't filled and the doom pool starts instead (p. 32; DM-02, RQ-064).
+ */
 async function applySessionStart() {
   const players = sessionPlayers();
   const actors = sessionCharacters(players);
   const playerCount = players.length;
+  const doomOn = modEnabled(getGameConfig(), "doomPool");
   const result = startSession({
     players: actors.map(a => ({ actorId: a.id, balance: a.system.plotPoints })), bank: getBank(), playerCount,
     bonusRecipients: modEnabled(getGameConfig(), "startingPlotPoints") ? players.map(u => u.character.id) : undefined
   });
   if ( !result.ok ) return result;
-  if ( !playerCount ) return result;
+  const doom = doomOn ? doomSessionOperations() : null;
+  if ( doom && !doom.ok ) return doom;
+  if ( !playerCount && !doom ) return result;
   const updates = [];
   const entries = [];
   for ( const { actorId, balance, gained } of result.value.players ) {
@@ -250,13 +257,18 @@ async function applySessionStart() {
     entries.push(ledgerEntryData({ account: { kind: "actor", actorId }, actor: game.actors.get(actorId),
       delta: gained, balance, reason: "SESSION_START" }));
   }
-  entries.push(ledgerEntryData({ account: { kind: "bank" }, delta: result.value.bankGained,
-    balance: result.value.bank, reason: "SESSION_START" }));
-  const operations = [settingOperation(BANK_SETTING, result.value.bank)];
+  const operations = [];
+  if ( !doomOn ) {
+    entries.push(ledgerEntryData({ account: { kind: "bank" }, delta: result.value.bankGained,
+      balance: result.value.bank, reason: "SESSION_START" }));
+    operations.push(settingOperation(BANK_SETTING, result.value.bank));
+  }
   if ( updates.length ) operations.push({ action: "update", documentName: "Actor", updates });
-  operations.push({ action: "create", documentName: "ChatMessage", data: entries });
+  if ( entries.length ) operations.push({ action: "create", documentName: "ChatMessage", data: entries });
+  if ( doom ) operations.push(...doom.value.operations);
+  const value = doom ? { ...result.value, bank: getBank(), bankGained: 0, doom: doom.value.dice } : result.value;
   try {
-    if ( await writeCompleteBatch(operations) ) return result;
+    if ( await writeCompleteBatch(operations) ) return { ok: true, value };
   }
   catch ( error ) {
     console.error(error);

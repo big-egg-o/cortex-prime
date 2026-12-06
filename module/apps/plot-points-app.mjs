@@ -7,8 +7,8 @@
 
 import { getGameConfig } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
-import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
-import { DOOM_SCENE_SPENDS } from "../rules/doom-pool.mjs";
+import { changeDoomPool, DOOM_KEEP_SETTING, DOOM_START_SETTING, getDoomPool, getDoomStart } from "../plot-points/doom-pool.mjs";
+import { DOOM_SCENE_SPENDS, parseDoomDice } from "../rules/doom-pool.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 import { changePlotPoints, getBank, holdsPlotPoints, sessionCharacters, sessionPlayers, startPlotPointSession } from "../plot-points/accounts.mjs";
 
@@ -27,6 +27,27 @@ function report(result) {
  * @extends {foundry.applications.api.ApplicationV2}
  * @mixes HandlebarsApplicationMixin
  */
+const SYSTEM_ID = "cortex-prime";
+
+/**
+ * Stores the doom pool's starting dice and whether leftover dice are kept (RQ-064), from the GM's
+ * Plot points window. Only a GM can write world settings.
+ * @param {HTMLElement|null} panel
+ * @returns {Promise<boolean>}
+ */
+async function saveDoomStart(panel) {
+  if ( !panel || !game.user.isGM ) return false;
+  const parsed = parseDoomDice(panel.querySelector('[name="doomStart"]')?.value ?? "");
+  if ( !parsed.ok ) {
+    const key = `CORTEX.Doom.Errors.${parsed.code}`;
+    ui.notifications.warn(game.i18n.has(key) ? game.i18n.localize(key) : parsed.code);
+    return false;
+  }
+  await game.settings.set(SYSTEM_ID, DOOM_START_SETTING, parsed.value);
+  await game.settings.set(SYSTEM_ID, DOOM_KEEP_SETTING, panel.querySelector('[name="doomKeep"]')?.checked === true);
+  return true;
+}
+
 export default class PlotPointsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -59,7 +80,8 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
       },
       doomStep: (_e, t) => changeDoomPool("step", { size: Number(t.closest(".cp-doom-die").dataset.size) }).then(report),
       doomSpend: (_e, t) => changeDoomPool("spend", { size: Number(t.closest(".cp-doom-die").dataset.size) }).then(report),
-      doomSpendPp: () => changeDoomPool("spendPp").then(report)
+      doomSpendPp: () => changeDoomPool("spendPp").then(report),
+      doomStartSave: (_e, target) => saveDoomStart(target.closest(".cp-doom-start"))
     }
   };
 
@@ -74,9 +96,11 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
     const pcs = game.actors.filter(holdsPlotPoints)
       .map(a => ({ id: a.id, name: a.name, balance: a.system.plotPoints, assigned: assigned.has(a.id) }))
       .sort((a, b) => (b.assigned - a.assigned) || a.name.localeCompare(b.name));
-    const hint = modEnabled(getGameConfig(), "startingPlotPoints")
-      ? "CORTEX.PlotPoints.AdditiveSessionHint" : "CORTEX.PlotPoints.StartSessionHint";
+    const hint = modEnabled(getGameConfig(), "doomPool") ? "CORTEX.Doom.StartSessionHint"
+      : modEnabled(getGameConfig(), "startingPlotPoints") ? "CORTEX.PlotPoints.AdditiveSessionHint" : "CORTEX.PlotPoints.StartSessionHint";
+    const start = getDoomStart();
     const doom = modEnabled(getGameConfig(), "doomPool") ? {
+      start: start.dice.map(size => `d${size}`).join(" "), keepLeftover: start.keepLeftover,
       dice: getDoomPool().map((size, index) => ({ size, index, canStep: size < 12 })),
       effects: DOOM_SCENE_SPENDS.map(id => ({ id, label: game.i18n.localize(`CORTEX.Doom.Effect.${id}`), hint: game.i18n.localize(`CORTEX.Doom.Guidance.${id}`) })),
       sizes: DIE_SIZES.map(size => ({ size, selected: size === 6 }))
