@@ -12,7 +12,9 @@ import {
 } from "../../module/plot-points/accounts.mjs";
 import { rollPpData, settleRollPp, storedLines } from "../../module/plot-points/roll-pp.mjs";
 import PlotPointsApp from "../../module/apps/plot-points-app.mjs";
-import { DOOM_POOL_SETTING, changeDoomPool, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
+import {
+  DOOM_KEEP_SETTING, DOOM_POOL_SETTING, DOOM_START_SETTING, changeDoomPool, getDoomPool
+} from "../../module/plot-points/doom-pool.mjs";
 import { getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { applyCardChange } from "../../module/dice/card-actions.mjs";
@@ -285,6 +287,47 @@ export function registerPlotPointsBatch(quench) {
           assert.isTrue((await startPlotPointSession()).ok);
           assert.equal(pc.system.plotPoints, 5);
           assert.equal(getBank(), 6);
+        });
+
+        it("DM-02 and RQ-064: with the Doom Pool on, Start session starts the pool and leaves the bank", async () => {
+          const world = game.settings.storage.get("world");
+          const keys = [DOOM_POOL_SETTING, DOOM_START_SETTING, DOOM_KEEP_SETTING];
+          const saved = keys.map(key => [key, world.getSetting(`${SYSTEM_ID}.${key}`) ? game.settings.get(SYSTEM_ID, key) : undefined]);
+          try {
+            await sharedWallet(0, false);
+            const draft = getGameConfig();
+            draft.mods.doomPool = { enabled: true };
+            assert.isTrue((await setGameConfig(draft)).ok);
+            await app.render({ force: true });
+            assert.include(app.element.textContent, game.i18n.localize("CORTEX.Doom.StartSessionHint"));
+            assert.equal(app.element.querySelector('[name="doomStart"]').value, "d6 d6");
+            await game.settings.set(SYSTEM_ID, BANK_SETTING, 2);
+            await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [10, 12]);
+            const lines = new Set(game.messages.filter(m => m.content.includes("cp-doom-entry")).map(m => m.id));
+            const fresh = await startPlotPointSession();
+            assert.isTrue(fresh.ok, fresh.code);
+            assert.deepEqual(getDoomPool(), [6, 6]);
+            assert.equal(getBank(), 2);
+            assert.equal(pc.system.plotPoints, 1);
+            assert.lengthOf(game.messages.filter(m => m.content.includes("cp-doom-entry") && !lines.has(m.id)), 1);
+            assert.isFalse(ledgerSince(before_).some(m => m.system.account.kind === "bank"));
+
+            const panel = app.element.querySelector(".cp-doom-start");
+            panel.querySelector('[name="doomStart"]').value = "d8 d6 d6";
+            panel.querySelector('[name="doomKeep"]').checked = true;
+            await app.options.actions.doomStartSave.call(app, new Event("click"), panel.querySelector('[data-action="doomStartSave"]'));
+            assert.deepEqual(game.settings.get(SYSTEM_ID, DOOM_START_SETTING), [6, 6, 8]);
+            assert.isTrue(game.settings.get(SYSTEM_ID, DOOM_KEEP_SETTING));
+            await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [4, 10]);
+            assert.isTrue((await startPlotPointSession()).ok);
+            assert.deepEqual(getDoomPool(), [4, 6, 6, 10]);
+          }
+          finally {
+            for ( const [key, value] of saved ) {
+              if ( value === undefined ) await world.getSetting(`${SYSTEM_ID}.${key}`)?.delete();
+              else await game.settings.set(SYSTEM_ID, key, value);
+            }
+          }
         });
       });
 

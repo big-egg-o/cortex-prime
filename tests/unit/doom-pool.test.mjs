@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { doomAdd, doomFromHitch, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../../module/rules/doom-pool.mjs";
+import {
+  DEFAULT_DOOM_START, doomAdd, doomFromHitch, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStart,
+  doomStepUp, parseDoomDice
+} from "../../module/rules/doom-pool.mjs";
 
 describe("Doom Pool (MOD, Handbook p. 32)", () => {
   it("DM-03: a hitch on a d10 adds a d10", () => {
@@ -72,5 +75,38 @@ describe("doomFromHitch (Doom Pool, MOD, p. 32; RQ-065 A, RQ-066 A)", () => {
     expect(doomFromHitch([6], [7])).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
     expect(doomFromHitch([6], [6], 5)).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
     expect(doomFromHitch([3], [6])).toEqual({ ok: false, code: "INVALID_DOOM_POOL" });
+  });
+});
+
+describe("doomStart and parseDoomDice (Doom Pool, MOD, p. 32; RQ-064 C with A as the default)", () => {
+  it("DM-02: by default the session starts with the starting dice and leftover dice are lost", () => {
+    expect(doomStart([6, 10, 12], [6, 6], false)).toEqual({ ok: true, value: [6, 6] });
+    expect(doomStart([], [8, 6, 6], false)).toEqual({ ok: true, value: [6, 6, 8] });
+    expect(DEFAULT_DOOM_START).toEqual([6, 6]);
+  });
+
+  it("keeps leftover dice with the starting dice as a floor, and has no maximum", () => {
+    expect(doomStart([6, 10, 12], [6, 6], true)).toEqual({ ok: true, value: [6, 10, 12] });
+    expect(doomStart([8], [6, 6], true)).toEqual({ ok: true, value: [6, 8] });
+    expect(doomStart([4, 4], [6, 6], true)).toEqual({ ok: true, value: [4, 4, 6, 6] });
+    expect(doomStart([], [6, 6], true)).toEqual({ ok: true, value: [6, 6] });
+    expect(doomStart([6, 8], [8, 6], true)).toEqual({ ok: true, value: [6, 8] });
+    const big = Array(20).fill(12);
+    expect(doomStart(big, [6, 6], true).value).toHaveLength(20);
+  });
+
+  it("refuses bad input", () => {
+    expect(doomStart([6], [], false)).toEqual({ ok: false, code: "DOOM_START_EMPTY" });
+    expect(doomStart([5], [6], false)).toEqual({ ok: false, code: "INVALID_DOOM_POOL" });
+    expect(doomStart([6], [6], "yes")).toEqual({ ok: false, code: "INVALID_INPUT" });
+  });
+
+  it("reads starting dice written as text", () => {
+    expect(parseDoomDice("d6 d6")).toEqual({ ok: true, value: [6, 6] });
+    expect(parseDoomDice(" D8, d6  d10 ")).toEqual({ ok: true, value: [6, 8, 10] });
+    expect(parseDoomDice("  ")).toEqual({ ok: false, code: "DOOM_START_EMPTY" });
+    expect(parseDoomDice("d6 d7")).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
+    expect(parseDoomDice("6 6")).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
+    expect(parseDoomDice(null)).toEqual({ ok: false, code: "INVALID_INPUT" });
   });
 });

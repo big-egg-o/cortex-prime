@@ -51,6 +51,15 @@
       <button type="button" data-action="doomScene">{{ localize "CORTEX.Doom.PaySelected" }}</button>
     </fieldset>
     {{/if}}
+    <fieldset class="cp-doom-start">
+      <legend>{{ localize "CORTEX.Doom.SessionStart" }}</legend>
+      <div class="form-group"><label for="cp-doom-start">{{ localize "CORTEX.Doom.StartDice" }}</label>
+        <div class="form-fields"><input type="text" id="cp-doom-start" name="doomStart" value="{{ doom.start }}"></div></div>
+      <div class="form-group"><label for="cp-doom-keep">{{ localize "CORTEX.Doom.KeepLeftover" }}</label>
+        <div class="form-fields"><input type="checkbox" id="cp-doom-keep" name="doomKeep" {{#if doom.keepLeftover}}checked{{/if}}></div></div>
+      <p class="hint">{{ localize "CORTEX.Doom.KeepLeftoverHint" }}</p>
+      <button type="button" data-action="doomStartSave">{{ localize "CORTEX.Doom.SaveStart" }}</button>
+    </fieldset>
     <p class="hint">{{ localize "CORTEX.Doom.Hint" }}</p>
   </div>
   {{/if}}

@@ -658,7 +658,7 @@
       "StepUp": "Step this d{size} up once",
       "Spend": "Spend this d{size}",
       "SpendPp": "Spend as 1 PP",
-      "Hint": "A PP costs the d6, or the smallest larger die. A d12 can't be stepped up. Set the starting dice by hand. Hitches can feed the pool once per roll from the roll card.",
+      "Hint": "A PP costs the d6, or the smallest larger die. A d12 can't be stepped up. Hitches can feed the pool once per roll from the roll card.",
       "SelectDie": "Select d{size} for a scene effect",
       "SceneSpend": "Scene effect",
       "SceneHint": "Choose one die above, or two to end the scene. The GM narrates the effect.",
@@ -690,7 +690,9 @@
         "Stepped": "Doom pool: {die} stepped up, now {pool}",
         "Spent": "Doom pool: {die} spent, now {pool}",
         "Scene": "Doom pool: {effect} ({die} spent), now {pool}",
-        "SpentPp": "Doom pool: {die} spent as 1 PP, now {pool}"
+        "SpentPp": "Doom pool: {die} spent as 1 PP, now {pool}",
+        "Session": "Doom pool: a new session starts with {pool}",
+        "SessionKept": "Doom pool: a new session keeps leftover dice, now {pool}"
       },
       "Errors": {
         "SELECT_ONE_DOOM_DIE": "Choose one doom die for this effect.",
@@ -701,8 +703,16 @@
         "NO_DOOM_DIE_FOR_PP": "The doom pool has no d6 or larger die to spend as a PP.",
         "DOOM_DIE_NOT_FOUND": "That die isn't in the doom pool any more.",
         "INVALID_DOOM_POOL": "The stored doom pool isn't a list of dice.",
+        "DOOM_START_EMPTY": "Enter at least one starting die, such as d6 d6.",
+        "INVALID_DIE_SIZE": "Write dice as d4, d6, d8, d10 or d12.",
         "DOOM_STEP_SMALLER": "A hitch can only step up a doom die of its own size or larger."
       },
+      "SessionStart": "Session start",
+      "StartDice": "Starting dice",
+      "KeepLeftover": "Keep leftover dice",
+      "KeepLeftoverHint": "Start session sets the pool to the starting dice, such as d6 d6, and leftover dice are lost. With Keep leftover dice, the pool carries over and the starting dice are a floor: any starting die the pool can't match with one of its size or larger is added.",
+      "SaveStart": "Save session start",
+      "StartSessionHint": "Raises each assigned PC below 1 PP to 1 and starts the doom pool. The bank isn't filled while the Doom Pool mod is on.",
       "StepFromHitch": "Doom pool: step up a {die}",
       "FromHitchHint": "Doom pool: the largest chosen hitch adds a die of its size, or steps up a doom die of that size or larger. Each further hitch steps it once more. Once per roll, for 1 PP."
     },

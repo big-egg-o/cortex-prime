@@ -137,3 +137,50 @@ export function doomSceneSpend(dice, effect, selected) {
   }
   return ok(pool);
 }
+
+/** The starting dice when the GM sets none (p. 32): d6 d6. */
+export const DEFAULT_DOOM_START = Object.freeze([6, 6]);
+
+/**
+ * Reads dice written as text, such as "d6 d6 d8" or "d6, d8", for the starting dice.
+ * @param {unknown} text
+ * @returns {import("./types.mjs").EngineResult<number[]>} the sizes, smallest first; at least one
+ */
+export function parseDoomDice(text) {
+  if ( typeof text !== "string" ) return fail("INVALID_INPUT");
+  const parts = text.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  if ( !parts.length ) return fail("DOOM_START_EMPTY");
+  const dice = [];
+  for ( const part of parts ) {
+    const match = /^d(\d+)$/.exec(part);
+    const size = match ? Number(match[1]) : NaN;
+    if ( !DIE_SIZES.includes(size) ) return fail("INVALID_DIE_SIZE");
+    dice.push(size);
+  }
+  return ok(sorted(dice));
+}
+
+/**
+ * The doom pool at the start of a session (p. 32; RQ-064 C with A as the default). By default the
+ * pool is the starting dice and leftover dice are lost. With `keepLeftover` the leftover pool is
+ * kept, with the starting dice as a floor: each starting die is matched to a different leftover die
+ * of its size or larger, and every starting die without a match is added. The pool has no maximum.
+ * @param {number[]} leftover - the pool before the session starts
+ * @param {number[]} start - the starting dice, at least one
+ * @param {boolean} keepLeftover
+ * @returns {import("./types.mjs").EngineResult<number[]>}
+ */
+export function doomStart(leftover, start, keepLeftover) {
+  if ( !doomPoolWellFormed(leftover) || !doomPoolWellFormed(start) ) return fail("INVALID_DOOM_POOL");
+  if ( !start.length ) return fail("DOOM_START_EMPTY");
+  if ( typeof keepLeftover !== "boolean" ) return fail("INVALID_INPUT");
+  if ( !keepLeftover ) return ok(sorted(start));
+  const unused = sorted(leftover);
+  const added = [];
+  for ( const size of sorted(start).reverse() ) {
+    const index = unused.findIndex(die => die >= size);
+    if ( index === -1 ) added.push(size);
+    else unused.splice(index, 1);
+  }
+  return ok(sorted([...leftover, ...added]));
+}

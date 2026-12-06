@@ -5,7 +5,9 @@
  * @module plot-points/doom-pool
  */
 
-import { doomAdd, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStepUp } from "../rules/doom-pool.mjs";
+import {
+  DEFAULT_DOOM_START, doomAdd, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStart, doomStepUp
+} from "../rules/doom-pool.mjs";
 import { queueWorldChange, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 
@@ -15,7 +17,11 @@ const DOOM_QUERY = "cortex-prime.changeDoomPool";
 /** The key of the doom pool setting. */
 export const DOOM_POOL_SETTING = "doomPool";
 
-/** Registers the doom pool setting; called from the `init` hook. */
+/** The keys of the session start settings (RQ-064): the starting dice, and whether leftover dice are kept. */
+export const DOOM_START_SETTING = "doomStart";
+export const DOOM_KEEP_SETTING = "doomKeepLeftover";
+
+/** Registers the doom pool settings; called from the `init` hook. */
 export function registerDoomPoolSetting() {
   CONFIG.queries[DOOM_QUERY] = handleDoomQuery;
   const { ArrayField, NumberField } = foundry.data.fields;
@@ -27,6 +33,51 @@ export function registerDoomPoolSetting() {
     default: [],
     onChange: () => Hooks.callAll("cortexPrimePlotPointsChanged")
   });
+  game.settings.register(SYSTEM_ID, DOOM_START_SETTING, {
+    name: "CORTEX.Doom.StartDice",
+    scope: "world",
+    config: false,
+    type: new ArrayField(new NumberField({ required: true, nullable: false, integer: true, choices: [...DIE_SIZES] })),
+    default: [...DEFAULT_DOOM_START],
+    onChange: () => Hooks.callAll("cortexPrimePlotPointsChanged")
+  });
+  game.settings.register(SYSTEM_ID, DOOM_KEEP_SETTING, {
+    name: "CORTEX.Doom.KeepLeftover",
+    scope: "world",
+    config: false,
+    type: new foundry.data.fields.BooleanField({ initial: false }),
+    default: false,
+    onChange: () => Hooks.callAll("cortexPrimePlotPointsChanged")
+  });
+}
+
+/** @returns {{dice: number[], keepLeftover: boolean}} how the next session starts the pool (RQ-064) */
+export function getDoomStart() {
+  const dice = game.settings.get(SYSTEM_ID, DOOM_START_SETTING);
+  return {
+    dice: (doomPoolWellFormed(dice) && dice.length) ? [...dice].sort((a, b) => a - b) : [...DEFAULT_DOOM_START],
+    keepLeftover: game.settings.get(SYSTEM_ID, DOOM_KEEP_SETTING) === true
+  };
+}
+
+/**
+ * The operations that start a session's doom pool (p. 32; RQ-064), for the session start's batch:
+ * the new pool and its chat line.
+ * @returns {import("../rules/types.mjs").EngineResult<{dice: number[], operations: object[]}>}
+ */
+export function doomSessionOperations() {
+  const { dice: start, keepLeftover } = getDoomStart();
+  const result = doomStart(getDoomPool(), start, keepLeftover);
+  if ( !result.ok ) return result;
+  const key = keepLeftover ? "SessionKept" : "Session";
+  const text = game.i18n.format(`CORTEX.Doom.Log.${key}`, { pool: doomText(result.value) });
+  return { ok: true, value: { dice: result.value, operations: [
+    settingOperation(DOOM_POOL_SETTING, result.value),
+    { action: "create", documentName: "ChatMessage", data: [{
+      content: `<p class="cp-doom-entry">${foundry.utils.escapeHTML(text)}</p>`,
+      speaker: { alias: game.i18n.localize("CORTEX.Doom.Title") }
+    }] }
+  ] } };
 }
 
 /** @returns {number[]} the doom pool's dice, smallest first */
