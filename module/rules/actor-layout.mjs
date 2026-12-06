@@ -53,3 +53,27 @@ export function addGmcBlock(system, config, block, makeId, label) {
   }
   return changes;
 }
+
+/** Actor types that may still be stored but that no one can create any more. */
+export const RETIRED_ACTOR_TYPES = Object.freeze(["character"]);
+
+/** The types a create dialog offers: every registered type but the retired ones and Foundry's "base". */
+export function creatableActorTypes(types) {
+  return (types ?? []).filter(type => (type !== "base") && !RETIRED_ACTOR_TYPES.includes(type));
+}
+
+/**
+ * What a classic character becomes when its type is retired. A character of the PC layout's
+ * kind becomes a PC. Any other becomes a GMC whose blocks are the sets its kind shows, as a
+ * GMC copy gets them. Traits, free traits and SFX are kept as they are. The source is not
+ * changed.
+ * @param {object} system - the character's system data, as plain data
+ * @param {object} config - the game configuration
+ * @returns {{type: "pc"|"gmc", system: object}}
+ */
+export function retiredCharacter(system, config) {
+  const data = JSON.parse(JSON.stringify(system ?? {}));
+  if ( data.kindId && (data.kindId === pcLayoutId(config)) ) return { type: "pc", system: data };
+  data.blocks = blocksFromCharacter(data, config);
+  return { type: "gmc", system: data };
+}

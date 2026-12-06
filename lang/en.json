@@ -1009,13 +1009,17 @@
         "Confirm": "Pay 1 PP to take part in this test or contest despite the complication past d12. Rolls for it keep only one result.",
         "Acting": "{side} acts through a complication: rolls keep one result."
       }
+    },
+    "Retire": {
+      "Converted": "Converted {count} classic characters into PCs or GMCs.",
+      "Failed": "{count} classic characters could not be converted. See the console."
     }
   },
   "TYPES": {
     "Actor": {
       "pc": "Player character",
       "gmc": "GMC",
-      "character": "Classic character / location"
+      "character": "Classic character (retired)"
     },
     "ChatMessage": {
       "poolRoll": "Dice Pool Roll",

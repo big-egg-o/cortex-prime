@@ -30,16 +30,17 @@ current plot point balance. Selecting dice previews the pool's cost or gain. An 
 keeps its own balance. Its sheet and roll cards charge that copy.
 **Review pool** opens the Pool Builder for the current user.
 
-Existing characters, compendium entries, locations and unlinked tokens retain their classic sheet
-and document IDs. To try one with the new sheet, a GM can open its sheet's header menu and choose
-**Create PC copy in world** or **Create GMC copy in world**. This creates a separate world Actor
-from the sheet's current data, including a token's own changes. Existing tokens, assignments
-and chat references continue to point to their original Actors. A copied PC uses the world's
-PC layout. Edit mode lists stored traits outside that layout.
+The classic character type is retired. **Create Actor** no longer offers it. When a world
+loads, the GM's client converts every stored classic character in place: one of the PC layout's
+kind becomes a PC, and any other kind becomes a GMC with the blocks its kind showed. This covers
+world actors and characters in the world's own unlocked compendiums. Each keeps its ID, name,
+traits, ownership and tokens, and unlinked tokens keep their own changes. Characters in a locked
+or module compendium stay classic until imported. An imported one is converted at the next load,
+and until then its sheet still offers **Create PC copy in world** and **Create GMC copy in world**.
 
-To return to an original character, open the classic Actor. To roll back the whole installation,
-stop Foundry, restore the previous system version, and restore the matching pre-upgrade world
-backup in Setup. A world restore returns play and world settings to the time of that backup.
+To roll back, stop Foundry, restore the previous system version, and restore the matching
+pre-upgrade world backup in Setup. A world restore returns play and world settings to the time
+of that backup.
 
 ## Optional mods
 

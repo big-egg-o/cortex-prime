@@ -27,6 +27,7 @@ import { registerPlotPointsBatch } from "./plot-points.mjs";
 import { registerProposedTraitDataBatch } from "./proposed-trait-data.mjs";
 import { registerRatingFieldBatch } from "./rating-field.mjs";
 import { registerRerollBatch } from "./reroll.mjs";
+import { registerRetireCharacterBatch } from "./retire-character.mjs";
 import { registerSelectionBatch } from "./selection.mjs";
 import { registerSheetPoolBatch } from "./sheet-pool.mjs";
 import { registerTraitStoreBatch } from "./trait-store.mjs";
@@ -59,6 +60,7 @@ export function registerQuenchBatches(quench) {
   registerGameConfigBatch(quench);
   registerPlotPointsBatch(quench);
   registerTraitStoreBatch(quench);
+  registerRetireCharacterBatch(quench);
 
   quench.registerBatch(
     "cortex-prime.smoke",

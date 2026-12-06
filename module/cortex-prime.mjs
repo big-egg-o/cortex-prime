@@ -25,6 +25,7 @@ import {
 import { startContestContextOption } from "./contest/start-dialog.mjs";
 import GameConfigApp from "./apps/game-config-app.mjs";
 import CharacterSheet from "./apps/character-sheet.mjs";
+import CortexActor, { retireClassicCharacters } from "./documents/actor.mjs";
 
 /** The package id, as declared in system.json. */
 export const SYSTEM_ID = "cortex-prime";
@@ -32,6 +33,8 @@ export const SYSTEM_ID = "cortex-prime";
 Hooks.once("init", () => {
   console.log(`${SYSTEM_ID} | Initializing`);
 
+  CONFIG.Actor.documentClass = CortexActor;
+  // Retired: still registered so stored characters load and can be converted on ready.
   CONFIG.Actor.dataModels.character = CharacterData;
   CONFIG.Actor.dataModels.pc = PlayerCharacterData;
   CONFIG.Actor.dataModels.gmc = GmcData;
@@ -128,6 +131,7 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", () => {
   console.log(`${SYSTEM_ID} | Ready (Foundry ${game.release.version})`);
+  retireClassicCharacters();
 });
 
 // Dev only: register in-Foundry test batches when the Quench module is active.
