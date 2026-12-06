@@ -126,6 +126,15 @@ describe("the trait store (ADR-057, step 4.8a)", () => {
     expect(run(PLAYER, request("keepAsset", { traitId: id("Rope") }, 2), store)).toEqual(refused("ALREADY_KEPT"));
   });
 
+  it("keeping an asset the GM made for a PC costs the player 1 PP; the GM does it free (RQ-073)", () => {
+    const made = run(GM, request("addAsset", { id: id("Lantern"), name: "Lantern", size: 8, holder: holder(ANA) })).value.store;
+    const byPlayer = run(PLAYER, request("keepAsset", { traitId: id("Lantern") }, 1), made).value;
+    expect(byPlayer.payment.line.reason).toBe("ASSET_KEEP_SESSION");
+    const byGm = run(GM, request("keepAsset", { traitId: id("Lantern") }, 1), made).value;
+    expect(byGm.payment).toBeNull();
+    expect(byGm.store.traits[0].duration).toBe("session");
+  });
+
   it("a GM's asset for a GMC costs nothing; buying one has no bank price (RQ-043) and is a GM's", () => {
     const gmAsset = run(GM, request("addAsset", { id: id("Crossbow"), name: "Crossbow", size: 8, holder: holder(GUARD_1) })).value;
     expect(gmAsset.store.traits[0]).toMatchObject({ dice: [8], origin: "gm" });
@@ -495,6 +504,17 @@ describe("consequences and assets from effect dice on the test and contest card 
       messageId: "msg", items: [{ key: "c0", target: { kind: "new", id: id("Lost the Trail"), name: "Lost the Trail" } }]
     }, 2), store, ACTORS, null, card).value;
     expect(made.store.traits.at(-1)).toMatchObject({ name: "Lost the Trail", dice: [6], origin: "contest", holder: holder(GUARD_1) });
+  });
+
+  it("a closed card gives no complications and makes no asset", () => {
+    const store = run(GM, addComplication("Exhausted", GUARD_1, 6)).value.store;
+    const card = cardFacts({ offered: [{ key: "c0", size: 6, cause: "contest", required: true }], closed: true });
+    expect(run(GM, request("applyConsequence", {
+      messageId: "msg", items: [{ key: "c0", target: { kind: "new", id: id("Lost the Trail"), name: "Lost the Trail" } }]
+    }, 1), store, ACTORS, null, card)).toEqual(refused("CARD_CLOSED"));
+    expect(run(GM, request("createEffectAsset", {
+      messageId: "msg", effectId: "e1", id: id("Bug"), name: "Bug", origin: "effect"
+    }, 1), store, ACTORS, null, card)).toEqual(refused("CARD_CLOSED"));
   });
 
   it("a stay-in recorded after the contest's complications were given adds only its own (rule 23)", () => {

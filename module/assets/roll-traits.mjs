@@ -12,6 +12,7 @@ import { holdsPlotPoints } from "../plot-points/accounts.mjs";
 import { getGameConfig } from "../config/world-settings.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { getDoomPool } from "../plot-points/doom-pool.mjs";
+import { doomStepSizes } from "../rules/doom-pool.mjs";
 import { usedD4ComplicationIds } from "../rules/trait-store.mjs";
 import {
   HITCHES_DONE_FLAG, actorFromKey, getTraitStore, markedFactsOf, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest
@@ -113,7 +114,7 @@ export async function openHitchDialog(message) {
   // one up; the engine checks sizes. A botch can't feed the pool.
   const doomFed = (message.system.pp?.otherLines ?? []).some(line => line.reason === "HITCH_DOOM");
   const doomSizes = (!botch && !doomFed && modEnabled(getGameConfig(), "doomPool"))
-    ? [...new Set(getDoomPool())].filter(size => size < 12) : null;
+    ? doomStepSizes(getDoomPool(), open.map(d => d.size)) : null;
   const pushed = pushedStressDie(message);
   const content = `
     ${botch ? `<p class="hint">${i18n.localize("CORTEX.Assets.Hitches.BotchHint")}</p>` : `<fieldset><legend>${i18n.localize("CORTEX.Assets.Hitches.Dice")}</legend>${dieChecks(open)}</fieldset>`}

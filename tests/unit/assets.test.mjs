@@ -744,15 +744,17 @@ describe("edge cases", () => {
     expect(stepTemporaryTrait(asset("A", 6, { sceneSteps: 1 }), 1).value.trait).toMatchObject({ dice: [8], sceneSteps: 1 });
   });
 
-  it("AC-E08 upgradeAsset refusals; the GM's asset upgrades with no line", () => {
+  it("AC-E08 upgradeAsset refusals; a GM asset costs a player 1 PP and the GM nothing (RQ-073)", () => {
     expect(upgradeAsset(comp("C", 6), { kind: "keep" })).toEqual(refused("NOT_AN_ASSET"));
     const clue = asset("Clue", 8, { origin: "clue" });
     expect(upgradeAsset(clue, { kind: "give", holder: ana })).toEqual(refused("SAME_HOLDER"));
     expect(upgradeAsset(clue, { kind: "give", holder: scene })).toEqual(refused("INVALID_INPUT"));
     expect(upgradeAsset(clue, { kind: "share" })).toEqual(refused("INVALID_INPUT"));
     const crates = asset("Crates", 6, { origin: "gm", holder: scene });
-    expect(upgradeAsset(crates, { kind: "keep" }).value.ppLines).toEqual([]);
-    expect(upgradeAsset(crates, { kind: "open" }).value.ppLines).toEqual([]);
+    expect(upgradeAsset(crates, { kind: "keep" }).value.ppLines).toEqual([spend("ASSET_KEEP_SESSION", "Crates")]);
+    expect(upgradeAsset(crates, { kind: "open" }).value.ppLines).toEqual([spend("ASSET_OPEN", "Crates")]);
+    expect(upgradeAsset(crates, { kind: "keep" }, { free: true }).value.ppLines).toEqual([]);
+    expect(upgradeAsset(crates, { kind: "open" }, { free: true }).value.ppLines).toEqual([]);
   });
 
   it("AC-E09 createAsset refusals and caps", () => {

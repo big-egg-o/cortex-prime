@@ -69,7 +69,8 @@ export function cardTraitFacts(message, user) {
     assetsMade: listFlag(message, ASSET_EFFECTS_FLAG),
     sides: sides.map(s => ({ key: s.key, actorKey: actorKey(s.key) })),
     actedThrough: listFlag(message, ACT_THROUGH_FLAG),
-    open: (state.closed !== true) && (expectedRoll(record) != null)
+    open: (state.closed !== true) && (expectedRoll(record) != null),
+    closed: state.closed === true
   };
   const stayIn = contestPpRecord(message).stayIn;
   if ( record.type === "test" ) {
@@ -123,9 +124,9 @@ export function cardTraitContext(message, user = game.user) {
   const actingThrough = facts.actedThrough.map(label);
   const open = facts.offered.filter(o => !facts.appliedKeys.includes(o.key));
   const mayApply = user.isGM || ((facts.type === "contest") && facts.winnerOwnedBySender && facts.loserIsBank);
-  const apply = (open.length && mayApply) ? { count: open.length } : null;
+  const apply = (open.length && mayApply && !facts.closed) ? { count: open.length } : null;
   const spare = facts.assetEffects.filter(e => !facts.assetsMade.includes(e.id));
-  const asset = (user.isGM && spare.length && facts.assetHolderKey) ? { count: spare.length } : null;
+  const asset = (user.isGM && spare.length && facts.assetHolderKey && !facts.closed) ? { count: spare.length } : null;
   const applied = facts.appliedKeys.length > 0;
   if ( !apply && !asset && !applied && !actThrough.length && !actingThrough.length ) return null;
   return { apply, asset, applied, actThrough, actingThrough };
@@ -175,6 +176,7 @@ export async function openConsequenceDialog(message) {
   const esc = foundry.utils.escapeHTML;
   const facts = cardTraitFacts(message, game.user);
   const open = facts?.offered.filter(o => !facts.appliedKeys.includes(o.key)) ?? [];
+  if ( facts?.closed ) return notifyTraitStoreResult({ ok: false, code: "CARD_CLOSED" });
   if ( !open.length ) return notifyTraitStoreResult({ ok: false, code: "NOTHING_TO_APPLY" });
   const held = facts.holderKey
     ? getTraitStore().traits.filter(t => (t.kind === "complication") && (t.holder.actorId === facts.holderKey)) : [];
@@ -249,6 +251,7 @@ export async function openEffectAssetDialog(message) {
   const i18n = game.i18n;
   const facts = cardTraitFacts(message, game.user);
   const spare = facts?.assetEffects.filter(e => !facts.assetsMade.includes(e.id)) ?? [];
+  if ( facts?.closed ) return notifyTraitStoreResult({ ok: false, code: "CARD_CLOSED" });
   if ( !spare.length ) return notifyTraitStoreResult({ ok: false, code: "EFFECT_DIE_NOT_FOUND" });
   const test = facts.type === "test";
   const content = `

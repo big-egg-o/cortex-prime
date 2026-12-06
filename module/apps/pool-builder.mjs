@@ -31,7 +31,8 @@ import { PUSHED_STRESS_KIND, pushedStressPoolDie, stressPoolChoices } from "../r
 import { DOOM_KIND, doomPoolChoices, doomSpendForContest } from "../rules/doom-pool.mjs";
 import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
 import { modEnabled } from "../rules/mods.mjs";
-import { actorFromKey, getTraitStore, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest } from "../assets/trait-store.mjs";
+import { announce } from "../assets/roll-traits.mjs";
+import { actorFromKey, getTraitStore, rollerKeyOf, sendTraitStoreRequest } from "../assets/trait-store.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -796,7 +797,7 @@ async function finishWithoutHitches(message) {
   if ( !bank && message.system.rolled.some(d => d.hitch) ) return;
   const pushed = message.system.rolled.some(d => d.source?.kind === PUSHED_STRESS_KIND);
   if ( !pushed && !usedD4ComplicationIds(message.system.pool, rollerKeyOf(message)).length ) return;
-  notifyTraitStoreResult(await sendTraitStoreRequest("activateHitches", { messageId: message.id, allocations: [], finish: true }));
+  announce(await sendTraitStoreRequest("activateHitches", { messageId: message.id, allocations: [], finish: true }));
 }
 
 /**
