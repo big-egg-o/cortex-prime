@@ -370,6 +370,13 @@
         "STRESSED_OUT": "This PC is stressed out of the scene and can't push stress.",
         "NO_STRESS_TO_PUSH": "This stress type has no die to push.",
         "INVALID_PUSH_HITCHES": "The number of hitches against pushed stress must be zero or more.",
+        "TRAUMA_OFF": "Turn on the Trauma mod in the game configuration first.",
+        "NOT_A_TRACK_TYPE": "That stress or trauma type isn't on this PC's layout any more.",
+        "NO_HARM_TO_RECOVER": "This type has no die to recover from.",
+        "STRESSED_OUT_RECOVERY": "This PC is stressed out of the scene. Bring them back for a new scene before a recovery test.",
+        "INVALID_RECOVERY_HITCHES": "The number of hitches on a recovery test must be zero or more.",
+        "INVALID_EFFECT_DIE": "Choose the recovery test's effect die, from d4 to d12.",
+        "INVALID_INPUT": "That recovery result can't be read.",
         "UNKNOWN_SFX": "That SFX isn't on this character any more."
       }
     },
@@ -398,6 +405,25 @@
         "PushNotApplied": "The pushed stress couldn't be stepped up ({code}). Adjust it by hand."
       },
       "RestConfirm": "Step down every stress type on {name} once for this restful scene? Trauma keeps its rating.",
+      "Recovery": {
+        "Recover": "Recover",
+        "RecoverType": "Record a recovery test on {type}",
+        "TitleStress": "Stress recovery test",
+        "TitleTrauma": "Trauma recovery test",
+        "StressHint": "Roll fitting traits against d8 d8 plus the stress die, then enter the result.",
+        "TraumaHint": "Roll fitting traits against d8 d8 plus the trauma die, then enter the result. Beating it steps the trauma down once, whatever the effect die.",
+        "Result": "Result",
+        "Beaten": "Beat the difficulty",
+        "Failed": "Didn't beat it (a tie fails)",
+        "EffectDie": "Effect die",
+        "EffectHint": "A larger effect die than the stress removes it; otherwise it steps down once.",
+        "Hitches": "Hitches rolled",
+        "Apply": "Apply result",
+        "Now": "{name}'s rating is now d{die}.",
+        "Gone": "{name} recovered: that type has no die now.",
+        "GmOptionStress": "The test showed a hitch: you may pay the player 1 PP to add a new related d6 complication.",
+        "GmOptionTrauma": "The test showed a hitch: you may pay the player 1 PP for a complication that hinders them next scene, or for d6 stress of another type."
+      },
       "Highlights": {
         "Pair": "Highlighted traits: {traits}",
         "Applied": "Highlights applied",

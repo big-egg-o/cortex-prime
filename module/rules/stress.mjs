@@ -224,14 +224,31 @@ export function pushableStress(config, system, { setId, typeId }) {
  * @returns {{setId: string, typeId: string, name: string, die: number|null}[]}
  */
 export function stressTypes(config, system) {
+  return trackTypes(config, system, "stress");
+}
+
+/**
+ * The trauma types of a PC, shaped like stressTypes, each with its set's name. Empty unless Stress
+ * and Trauma are both on.
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {object} system - the PC's system data
+ * @returns {{setId: string, setName: string, typeId: string, name: string, die: number|null}[]}
+ */
+export function traumaTypes(config, system) {
+  return modEnabled(config, "trauma") ? trackTypes(config, system, "trauma") : [];
+}
+
+/** The types of one track feature, in configuration order (stressTypes, traumaTypes). */
+function trackTypes(config, system, feature) {
   if ( !modEnabled(config, "stress") ) return [];
   const out = [];
-  for ( const set of trackSets(config, system, "stress") ) {
+  for ( const set of trackSets(config, system, feature) ) {
     const stored = system.traits?.[set.id]?.entries ?? [];
-    if ( set.list === "fixed" ) {
-      for ( const def of set.traits ) out.push({ setId: set.id, typeId: def.id, name: def.name, die: trackDie(stored.find(e => e.defId === def.id)) ?? null });
-    }
-    else for ( const entry of stored ) out.push({ setId: set.id, typeId: entry.id, name: entry.name ?? "", die: trackDie(entry) ?? null });
+    const extra = feature === "trauma" ? { setName: set.name } : {};
+    const types = set.list === "fixed"
+      ? set.traits.map(def => ({ typeId: def.id, name: def.name, die: trackDie(stored.find(e => e.defId === def.id)) ?? null }))
+      : stored.map(entry => ({ typeId: entry.id, name: entry.name ?? "", die: trackDie(entry) ?? null }));
+    for ( const type of types ) out.push({ setId: set.id, ...extra, ...type });
   }
   return out;
 }
@@ -360,7 +377,7 @@ export const STRESS_KIND = "stress";
  * The stress dice a roller may add to their pool (Stress, MOD, Handbook p. 39; RQ-059 A, RQ-060 B).
  * Stress works like a complication against its holder: another PC's stress of d6 or more goes into
  * the opposing pool when it bears on the action, and the roller's own d4 stress goes into their own
- * pool for 1 PP. The roller's larger stress isn't offered (that is Pushing Stress), nor is another
+ * pool for 1 PP. The roller's own d4 trauma is offered the same way (RQ-061 A). The roller's larger stress isn't offered (that is Pushing Stress), nor is another
  * PC's d4 stress, which only ever goes into its holder's pool. GMCs hold no stress.
  * @param {import("./types.mjs").GameConfig} config
  * @param {{actorKey: string, name: string, system: object}[]} holders - the PCs, each once
@@ -376,9 +393,11 @@ export function stressPoolChoices(config, holders, rollerKey) {
   for ( const { actorKey, name, system } of holders ) {
     if ( (typeof actorKey !== "string") || !system ) continue;
     const mine = (rollerKey !== null) && (actorKey === rollerKey);
-    for ( const type of stressTypes(config, system) ) {
+    // d4 trauma works like d4 stress (RQ-061 A): only ever in its holder's own pool.
+    const own4Trauma = mine ? traumaTypes(config, system).filter(type => type.die === 4) : [];
+    for ( const type of [...stressTypes(config, system), ...own4Trauma] ) {
       if ( !type.die || (mine !== (type.die === 4)) ) continue;
-      const label = `${name}: ${type.name}`;
+      const label = type.setName ? `${name}: ${type.setName}: ${type.name}` : `${name}: ${type.name}`;
       (mine ? own : others).push({
         group: mine ? "own" : "stress", traitId: `${actorKey}#${type.typeId}`, name: label, kind: STRESS_KIND, size: type.die,
         source: { kind: STRESS_KIND, actorId: actorKey, traitId: type.typeId, label }, warnings: [], d4Gain: mine
@@ -386,4 +405,81 @@ export function stressPoolChoices(config, holders, rollerKey) {
     }
   }
   return [...own, ...others];
+}
+
+/** The track a recovery test is about: a stress type or a trauma type (Handbook pp. 40–41). */
+export const RECOVERY_TRACKS = Object.freeze(["stress", "trauma"]);
+
+/**
+ * A track die after a recovery test (Recovering Stress, MOD, p. 40, which uses the complication
+ * procedure of pp. 37–38; Trauma, MOD, p. 41). The roll is against d8 d8 plus the track's die.
+ * - Stress beaten with a larger effect die is gone; beaten otherwise, it steps down once.
+ * - Trauma beaten steps down once, whatever the effect die (RQ-062 A).
+ * - Not beaten: no change, but each hitch steps the die up once; past d12 is reported.
+ * - Beaten with a hitch: the GM may pay a PP for a new harm (`gmOption`), which this doesn't apply.
+ * A die stepped down from d4 is gone.
+ * @param {"stress"|"trauma"} track
+ * @param {number} current - the track's die
+ * @param {{beaten: boolean, effect?: number|null, hitches?: number}} test - the recovery test's result
+ * @returns {import("./types.mjs").EngineResult<{die: number|null, pastD12: boolean, gmOption: boolean}>}
+ */
+export function trackAfterRecovery(track, current, { beaten, effect = null, hitches = 0 }) {
+  if ( !RECOVERY_TRACKS.includes(track) || (typeof beaten !== "boolean") ) return fail("INVALID_INPUT");
+  if ( !DIE_SIZES.includes(current) ) return fail("INVALID_STRESS_RATING");
+  if ( !Number.isInteger(hitches) || hitches < 0 ) return fail("INVALID_RECOVERY_HITCHES");
+  if ( !beaten ) {
+    if ( !hitches ) return ok({ die: current, pastD12: false, gmOption: false });
+    const up = stepDie(current, hitches);
+    return ok({ die: up.size, pastD12: up.beyond > 0, gmOption: false });
+  }
+  if ( track === "stress" ) {
+    if ( !DIE_SIZES.includes(effect) ) return fail("INVALID_EFFECT_DIE");
+    if ( effect > current ) return ok({ die: null, pastD12: false, gmOption: hitches > 0 });
+  }
+  const down = stepDie(current, -1);
+  return ok({ die: down.removed ? null : down.size, pastD12: false, gmOption: hitches > 0 });
+}
+
+/**
+ * Partial actor update for a recovery test on one stress or trauma type (pp. 40–41; RQ-062 A). A
+ * stressed-out PC is out of the scene and a PC out of the game is gone, so both are refused
+ * (STRESSED_OUT_RECOVERY, OUT_OF_GAME). Stress
+ * failed past d12 stresses the PC out with trauma, as any stress does; trauma failed past d12 takes
+ * the PC out of the game. A recovered type keeps its entry with no dice.
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {object} system - the PC's system data
+ * @param {{track: "stress"|"trauma", setId: string, typeId: string, beaten: boolean,
+ *   effect?: number|null, hitches?: number}} test
+ * @param {() => string} makeId - id for a new trauma entry
+ * @returns {import("./types.mjs").EngineResult<{traits: object, outcome: {track: string, die: number|null,
+ *   stressedOut: boolean, trauma: number|null, outOfGame: boolean, gmOption: boolean}}>}
+ */
+export function recoverTrackChanges(config, system, { track, setId, typeId, beaten, effect = null, hitches = 0 }, makeId) {
+  if ( !modEnabled(config, "stress") ) return fail("STRESS_OFF");
+  if ( (track === "trauma") && !modEnabled(config, "trauma") ) return fail("TRAUMA_OFF");
+  if ( !RECOVERY_TRACKS.includes(track) ) return fail("INVALID_INPUT");
+  const set = trackSets(config, system, track).find(s => s.id === setId);
+  if ( !set ) return fail("NOT_A_TRACK_TYPE");
+  const fixed = set.list === "fixed";
+  const def = fixed ? set.traits.find(d => d.id === typeId) : null;
+  const stored = system.traits?.[set.id]?.entries ?? [];
+  const entry = fixed ? stored.find(e => e.defId === typeId) : stored.find(e => e.id === typeId);
+  if ( (fixed && !def) || (!fixed && !entry) ) return fail("NOT_A_TRACK_TYPE");
+  if ( !entry ) return fail("NO_HARM_TO_RECOVER");
+  const status = harmStatus(config, system);
+  if ( status.outOfGame ) return fail("OUT_OF_GAME");
+  if ( status.stressedOut ) return fail("STRESSED_OUT_RECOVERY");
+  const current = trackDie(entry);
+  if ( current === undefined ) return fail("INVALID_STRESS_RATING");
+  if ( current === null ) return fail("NO_HARM_TO_RECOVER");
+  const next = trackAfterRecovery(track, current, { beaten, effect, hitches });
+  if ( !next.ok ) return next;
+  const { die, pastD12, gmOption } = next.value;
+  const patch = { dice: die === null ? [] : [die], ...(pastD12 ? { takenOut: true } : {}) };
+  const traits = { [set.id]: { entries: stored.map(e => e === entry ? { ...e, ...patch } : e) } };
+  if ( track === "trauma" ) {
+    return ok({ traits, outcome: { track, die, stressedOut: false, trauma: die, outOfGame: pastD12, gmOption } });
+  }
+  const outcome = { track, die, stressedOut: pastD12, trauma: null, outOfGame: false, gmOption };
+  return withStressOutTrauma(config, system, { set, def, entry }, traits, outcome, makeId);
 }

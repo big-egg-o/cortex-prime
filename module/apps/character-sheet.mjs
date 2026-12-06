@@ -60,7 +60,7 @@ import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLO
 import { modEnabled } from "../rules/mods.mjs";
 import { changeHighlights, highlightGroups } from "../rules/highlights.mjs";
 import { roleGuidance } from "../rules/roles.mjs";
-import { endStressedOutChanges, harmStatus, restStressChanges, takeStressChanges } from "../rules/stress.mjs";
+import { endStressedOutChanges, harmStatus, recoverTrackChanges, restStressChanges, takeStressChanges } from "../rules/stress.mjs";
 import { specialtyMode } from "../rules/specialties.mjs";
 import { checkCharacterUpdate } from "../rules/traits.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
@@ -102,6 +102,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       restPc: CharacterSheet.#onRestPc,
       takeStress: CharacterSheet.#onTakeStress,
       pushStress: CharacterSheet.#onPushStress,
+      recoverTrack: CharacterSheet.#onRecoverTrack,
       endStressedOut: CharacterSheet.#onEndStressedOut,
       saveHighlights: CharacterSheet.#onHighlights,
       applyHighlights: CharacterSheet.#onHighlights,
@@ -355,6 +356,10 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
         canLoseDice: this.actor.type === "gmc" && set.id === DEFAULT_MOB_SET && set.multiDice,
         canTakeStress: canHarm && definition?.features?.stress === true,
         canPushStress: canPush && definition?.features?.stress === true,
+        // A recovery test on a stress or trauma type (pp. 40–41), for a PC still in the scene.
+        recoverTrack: (canHarm && !harm.stressedOut && !harm.outOfGame)
+          ? (definition?.features?.stress ? "stress"
+            : (definition?.features?.trauma && modEnabled(config, "trauma")) ? "trauma" : null) : null,
         wide: definition?.role === "distinctions" || definition?.features?.statements,
         creationGuidance: (showCreationGuidance && i18n.localize(modEnabled(config, "ratingDistinctions")
           ? "CORTEX.Sheet.Design.RatedDistinctions" : "CORTEX.Sheet.Design.CoreDistinctions"))
@@ -642,6 +647,52 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       if ( outcome.outOfGame ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowOutOfGame", { name: this.actor.name }));
       else if ( outcome.toTrauma ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.ToTrauma", { name: this.actor.name, die: outcome.trauma }));
       else if ( outcome.stressedOut ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowStressedOut", { name: this.actor.name }));
+    } finally {
+      target.disabled = false;
+    }
+  }
+
+  /**
+   * The GM records a recovery test on one stress or trauma type (Handbook pp. 40–41; RQ-062 A):
+   * whether the test beat the difficulty, the effect die for stress, and the hitches rolled.
+   */
+  static async #onRecoverTrack(_event, target) {
+    if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
+    const setId = CharacterSheet.#setIdOf(target);
+    const typeId = target.closest("[data-pool-trait-id]")?.dataset.poolTraitId;
+    const track = target.dataset.track;
+    if ( !setId || !typeId || !["stress", "trauma"].includes(track) ) return;
+    target.disabled = true;
+    try {
+      const i18n = game.i18n;
+      const label = key => i18n.localize(`CORTEX.Sheet.Recovery.${key}`);
+      const effects = DIE_SIZES.map(size => `<option value="${size}"${size === 6 ? " selected" : ""}>d${size}</option>`);
+      const effectField = track === "stress" ? `<div class="form-group"><label>${label("EffectDie")}</label>
+          <select name="effect">${effects.join("")}</select><p class="hint">${label("EffectHint")}</p></div>` : "";
+      const chosen = await foundry.applications.api.DialogV2.input({
+        window: { title: `CORTEX.Sheet.Recovery.Title${track === "stress" ? "Stress" : "Trauma"}` },
+        content: `<p class="hint">${label(track === "stress" ? "StressHint" : "TraumaHint")}</p>
+          <div class="form-group"><label>${label("Result")}</label><select name="beaten">
+            <option value="true">${label("Beaten")}</option><option value="false">${label("Failed")}</option></select></div>
+          ${effectField}
+          <div class="form-group"><label>${label("Hitches")}</label>
+            <input type="number" name="hitches" value="0" min="0" step="1"></div>`,
+        ok: { label: "CORTEX.Sheet.Recovery.Apply" }
+      });
+      if ( !chosen ) return;
+      const change = recoverTrackChanges(getGameConfig(), this.actor.system.toObject(), {
+        track, setId, typeId, beaten: chosen.beaten === "true" || chosen.beaten === true,
+        effect: track === "stress" ? Number(chosen.effect) : null, hitches: Number(chosen.hitches ?? 0)
+      }, () => foundry.utils.randomID());
+      if ( !change.ok ) return this.#refuse(change.code);
+      const { traits, outcome } = change.value;
+      if ( !await this.#writeSystem({ traits }) ) return;
+      const name = this.actor.name;
+      if ( outcome.outOfGame ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowOutOfGame", { name }));
+      else if ( outcome.stressedOut ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowStressedOut", { name }));
+      else ui.notifications.info(i18n.format(outcome.die === null ? "CORTEX.Sheet.Recovery.Gone" : "CORTEX.Sheet.Recovery.Now",
+        { name, die: outcome.die }));
+      if ( outcome.gmOption ) ui.notifications.info(i18n.localize(`CORTEX.Sheet.Recovery.GmOption${track === "stress" ? "Stress" : "Trauma"}`));
     } finally {
       target.disabled = false;
     }
