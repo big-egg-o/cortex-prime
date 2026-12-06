@@ -332,3 +332,23 @@ export function restStressChanges(config, system) {
   }
   return ok(traits);
 }
+
+/** The stay-in route that Stress puts in place of paying a PP (Stress, MOD, Handbook p. 39). */
+export const STRESS_STAY_IN_ROUTE = "stress";
+
+/**
+ * Stress replaces staying in for a PP (Stress, MOD, Handbook p. 39; RQ-070): a PC who has a stress
+ * type isn't taken out by a lost contest or a failed high-stakes test, but takes stress instead, and
+ * no PP moves. The GM then gives the take-out's dice as stress of a type on the card's consequence
+ * dialog. A side the bank holds for (a GMC) keeps the PP routes, as do PCs while Stress is off or
+ * while they have no stress type.
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {object|null} system - the side's PC system data, or null when the side isn't a PC
+ * @param {{routes: {route: string, changes: object[]}[]}} stayIn - what staying in would buy and cost
+ * @returns {{routes: {route: string, changes: object[]}[], stress: boolean}} the stay-in with its
+ *   routes, and whether stress replaced them
+ */
+export function stressStayIn(config, system, stayIn) {
+  if ( !system || !stressTypes(config, system).length ) return { ...stayIn, stress: false };
+  return { ...stayIn, routes: [{ route: STRESS_STAY_IN_ROUTE, changes: [] }], stress: true };
+}

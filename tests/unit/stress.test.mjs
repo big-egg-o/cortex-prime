@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import {
-  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressSetOfType, stressTypes, stressAfterHit, takeStressChanges, traumaAfterStressOut
+  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, traumaAfterStressOut
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -267,5 +267,24 @@ describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
     expect(stressTypes(config, system)).toEqual([{ setId: stress.id, typeId, name: "Fatigue", die: null }]);
     config.mods.stress.enabled = false;
     expect(stressTypes(config, pc)).toEqual([]);
+  });
+});
+
+describe("stressStayIn (Stress, MOD, p. 39; RQ-070)", () => {
+  const stayIn = { side: "b", complications: [{ effectId: "e1", size: 8 }], routes: [{ route: "pay", changes: [{ delta: -1 }] }] };
+
+  it("replaces paying a PP with taking stress for a PC who has a stress type", () => {
+    const { config, system } = harm();
+    expect(stressStayIn(config, system, stayIn)).toEqual({
+      side: "b", complications: [{ effectId: "e1", size: 8 }], routes: [{ route: "stress", changes: [] }], stress: true
+    });
+  });
+
+  it("keeps the PP routes while Stress is off, for a PC without a stress type, and for a GMC", () => {
+    const { config, system } = harm();
+    expect(stressStayIn(config, null, stayIn)).toEqual({ ...stayIn, stress: false });
+    expect(stressStayIn(defaultGameConfig(), { traits: {} }, stayIn)).toEqual({ ...stayIn, stress: false });
+    config.mods.stress.enabled = false;
+    expect(stressStayIn(config, system, stayIn)).toEqual({ ...stayIn, stress: false });
   });
 });

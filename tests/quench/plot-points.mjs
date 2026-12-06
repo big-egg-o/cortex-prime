@@ -14,6 +14,7 @@ import { rollPpData, settleRollPp, storedLines } from "../../module/plot-points/
 import PlotPointsApp from "../../module/apps/plot-points-app.mjs";
 import { DOOM_POOL_SETTING, changeDoomPool, getDoomPool } from "../../module/plot-points/doom-pool.mjs";
 import { getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
+import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { applyCardChange } from "../../module/dice/card-actions.mjs";
 import { preparePoolRollCardContext } from "../../module/dice/pool-roll-card.mjs";
 import { postPoolRoll } from "../../module/dice/post-pool-roll.mjs";
@@ -610,6 +611,31 @@ export function registerPlotPointsBatch(quench) {
             assert.isEmpty(ledgerSince(before_));
           } finally {
             await scene.delete();
+          }
+        });
+
+        it("RQ-070 with Stress on, a taken-out PC takes stress instead of paying to stay in", async () => {
+          const saved = getGameConfig();
+          let index = 0;
+          const makeId = () => `qstressstayin${String(++index).padStart(3, "0")}`;
+          await setGameConfig(addHarmTrack(foundry.utils.deepClone(saved), "stress", "Fatigue", makeId));
+          try {
+            const pc = await createPc(0, "stress instead");
+            const message = await contest(pc, { pcInitiates: false });
+            await takenOut(message);
+            await ok(message, "use-against-loser", { effectIds: ["e1"] });
+            const offer = prepareContestCardContext(message).pp.offer;
+            assert.isTrue(offer?.stress);
+            assert.isNull(offer.short);
+            assert.equal(offer.text, game.i18n.format("CORTEX.PlotPoints.StayIn.Stress", { sizes: "d10" }));
+
+            await ok(message, "stay-in");
+            assert.equal(pc.system.plotPoints, 0);
+            assert.deepInclude(contestPpRecord(message).stayIn, { side: "opposition", route: "stress", stress: true });
+            assert.deepEqual(contestPpRecord(message).stayIn.complications, [{ effectId: "e1", size: 10 }]);
+            assert.isEmpty(ledgerSince(before_));
+          } finally {
+            await setGameConfig(saved);
           }
         });
 

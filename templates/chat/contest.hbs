@@ -231,9 +231,9 @@
     {{#if pp.offer.waiting}}<p class="hint">{{ pp.offer.waiting }}</p>{{/if}}
     {{#if pp.offer.side}}
     <div class="cp-pp-stay-in"{{#if pp.offer.test}} data-test="true"{{/if}}>
-      {{#if pp.offer.text}}<p>{{ localize "CORTEX.PlotPoints.StayIn.Offer" side=pp.offer.side complications=pp.offer.text }}</p>{{/if}}
+      {{#if pp.offer.text}}<p>{{#if pp.offer.stress}}{{ localize "CORTEX.PlotPoints.StayIn.StressOffer" side=pp.offer.side stress=pp.offer.text }}{{else}}{{ localize "CORTEX.PlotPoints.StayIn.Offer" side=pp.offer.side complications=pp.offer.text }}{{/if}}</p>{{/if}}
       {{#if pp.offer.test}}
-      <p>{{ localize "CORTEX.PlotPoints.StayIn.TestOffer" side=pp.offer.side }}</p>
+      <p>{{#if pp.offer.stress}}{{ localize "CORTEX.PlotPoints.StayIn.StressTestOffer" side=pp.offer.side }}{{else}}{{ localize "CORTEX.PlotPoints.StayIn.TestOffer" side=pp.offer.side }}{{/if}}</p>
       {{#if pp.offer.test.overflow}}
       <label><input type="checkbox" name="overflowApplies"> {{ localize "CORTEX.PlotPoints.StayIn.OverflowApplies" }}</label>
       {{/if}}
@@ -253,7 +253,7 @@
       {{/if}}
       {{#if pp.offer.short}}<p class="hint">{{ pp.offer.short }}</p>{{/if}}
       <button type="button" data-action="stay-in">
-        <i class="fa-solid fa-shield-heart" inert></i><span>{{ localize "CORTEX.PlotPoints.StayIn.Button" }}</span>
+        <i class="fa-solid fa-shield-heart" inert></i><span>{{#if pp.offer.stress}}{{ localize "CORTEX.PlotPoints.StayIn.StressButton" }}{{else}}{{ localize "CORTEX.PlotPoints.StayIn.Button" }}{{/if}}</span>
       </button>
     </div>
     {{/if}}

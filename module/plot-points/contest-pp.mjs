@@ -11,6 +11,8 @@
 import { contestConsequence, contestPpOptions, testResult, testStayInOption } from "../rules/index.mjs";
 import { sideActor } from "../contest/records.mjs";
 import { changePlotPoints, holdsPlotPoints, pcAccount, readAccount } from "./accounts.mjs";
+import { STRESS_STAY_IN_ROUTE, stressStayIn } from "../rules/stress.mjs";
+import { getGameConfig } from "../config/settings.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
@@ -144,7 +146,21 @@ function testStayIn(loaded, answers) {
  * @returns {{ok: true, value: {side: string, complications: object[]|null, routes: object[]}}|{ok: false, code: string}}
  */
 function stayInFor(loaded, answers) {
-  return (loaded.record.type === "test") ? testStayIn(loaded, answers) : contestStayIn(loaded);
+  const found = (loaded.record.type === "test") ? testStayIn(loaded, answers) : contestStayIn(loaded);
+  return found.ok ? { ok: true, value: withStress(loaded, found.value) } : found;
+}
+
+/**
+ * With Stress on, a PC with a stress type takes stress instead of paying to stay in (stressStayIn).
+ * @param {{record: object, system: object}} loaded
+ * @param {{side: string, routes: object[]}} stayIn
+ * @returns {{side: string, routes: object[], stress: boolean}}
+ */
+function withStress(loaded, stayIn) {
+  const sides = loaded.system.sides;
+  const actor = bankSides(sides).includes(stayIn.side) ? null : sideActor(sides.find(side => side.key === stayIn.side));
+  const system = (actor?.type === "pc") ? actor.system.toObject() : null;
+  return stressStayIn(getGameConfig(), system, stayIn);
 }
 
 /**
@@ -184,6 +200,7 @@ export async function handleStayIn(message, loaded, request, user) {
   const written = await writeChanges(route.changes, loaded.system.sides, message.id);
   if ( !written.ok ) return written;
   const recorded = { side: stayIn.value.side, route: route.route, complications: stayIn.value.complications, userId: user.id };
+  if ( route.route === STRESS_STAY_IN_ROUTE ) recorded.stress = true;
   if ( answers ) {
     recorded.answers = { overflowApplies: answers.overflowApplies === true };
     if ( answers.usedAgainst !== undefined ) recorded.answers.usedAgainst = answers.usedAgainst;
@@ -195,11 +212,14 @@ export async function handleStayIn(message, loaded, request, user) {
 
 /**
  * @param {{effectId: string|null, size: number}[]|null} complications
- * @returns {string} "a d8 complication", "d8 and d6 complications" or "no complication"
+ * @param {boolean} [stress=false] - whether they're taken as stress (Stress, MOD)
+ * @returns {string} "a d8 complication", "d8 and d6 complications" or "no complication", or the
+ *   same as stress
  */
-function complicationText(complications) {
-  if ( !complications?.length ) return game.i18n.localize("CORTEX.PlotPoints.StayIn.NoComplication");
+function complicationText(complications, stress = false) {
+  if ( !complications?.length ) return game.i18n.localize(stress ? "CORTEX.PlotPoints.StayIn.NoStress" : "CORTEX.PlotPoints.StayIn.NoComplication");
   const sizes = complications.map(c => `d${c.size}`).join(", ");
+  if ( stress ) return game.i18n.format("CORTEX.PlotPoints.StayIn.Stress", { sizes });
   return game.i18n.format(complications.length === 1 ? "CORTEX.PlotPoints.StayIn.One" : "CORTEX.PlotPoints.StayIn.Many", { sizes });
 }
 
@@ -231,26 +251,28 @@ export function prepareContestPp(message, loaded, sideLabel, user = game.user) {
   const { record, system } = loaded;
   const done = contestPpRecord(message);
   const giveIn = done.giveIn ? game.i18n.format("CORTEX.PlotPoints.GaveIn", { side: sideLabel(done.giveIn.side) }) : null;
-  const stayed = done.stayIn ? game.i18n.format("CORTEX.PlotPoints.StayedIn", {
-    side: sideLabel(done.stayIn.side), complications: complicationText(done.stayIn.complications)
+  const stayed = done.stayIn ? game.i18n.format(done.stayIn.stress ? "CORTEX.PlotPoints.StayedInStress" : "CORTEX.PlotPoints.StayedIn", {
+    side: sideLabel(done.stayIn.side), complications: complicationText(done.stayIn.complications, done.stayIn.stress)
   }) : null;
 
   let offer = null;
   if ( !done.stayIn && !record.state.closed ) {
     if ( record.type === "contest" ) {
-      const stayIn = contestStayIn(loaded);
+      const stayIn = stayInFor(loaded);
       if ( stayIn.ok && !stayInRefusal(user, loaded, stayIn.value) ) {
+        const stress = stayIn.value.stress;
         offer = {
-          side: sideLabel(stayIn.value.side), text: complicationText(stayIn.value.complications), test: null,
-          short: shortHint(stayIn.value.side, system.sides)
+          side: sideLabel(stayIn.value.side), text: complicationText(stayIn.value.complications, stress), test: null,
+          short: stress ? null : shortHint(stayIn.value.side, system.sides), stress
         };
       }
       else if ( stayIn.code === "PP_PICK_FIRST" ) offer = { waiting: game.i18n.localize("CORTEX.PlotPoints.Errors.PP_PICK_FIRST") };
     }
     else if ( user.isGM && (record.state.highStakes === true) && (record.state.success === false) && testResult(record.state).ok ) {
       const effects = (system.flow.oppositionEffects ?? []).map(({ id, size }) => ({ id, size }));
+      const stress = withStress(loaded, { side: "roller", routes: [] }).stress;
       offer = {
-        side: sideLabel("roller"), text: null, short: shortHint("roller", system.sides),
+        side: sideLabel("roller"), text: null, short: stress ? null : shortHint("roller", system.sides), stress,
         test: {
           effects, sizes: [4, 6, 8, 10, 12].map(size => ({ size, selected: size === 6 })),
           overflow: system.flow.oppositionTakeOut === true
