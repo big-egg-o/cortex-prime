@@ -11,6 +11,7 @@ import PoolRollData from "./data/chat/pool-roll.mjs";
 import PlotPointsData from "./data/chat/plot-points.mjs";
 import PlotPointsApp from "./apps/plot-points-app.mjs";
 import { registerPlotPointSettings } from "./plot-points/accounts.mjs";
+import { registerDoomPoolSetting } from "./plot-points/doom-pool.mjs";
 import { registerTraitStore } from "./assets/trait-store.mjs";
 import TraitTrackerApp from "./apps/trait-tracker-app.mjs";
 import ActorTraitsApp from "./apps/actor-traits-app.mjs";
@@ -65,6 +66,7 @@ Hooks.once("init", () => {
   } });
   registerContestQuery();
   registerPlotPointSettings();
+  registerDoomPoolSetting();
   Hooks.on("cortexPrimePlotPointsChanged", () => PlotPointsApp.refresh());
   Hooks.on("updateActor", actor => {
     if ( actor.type === "pc" ) PlotPointsApp.refresh();

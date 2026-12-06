@@ -9,6 +9,8 @@
  */
 
 import { holdsPlotPoints } from "../plot-points/accounts.mjs";
+import { getGameConfig } from "../config/world-settings.mjs";
+import { modEnabled } from "../rules/mods.mjs";
 import { usedD4ComplicationIds } from "../rules/trait-store.mjs";
 import {
   HITCHES_DONE_FLAG, actorFromKey, getTraitStore, markedFactsOf, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest
@@ -106,12 +108,16 @@ export async function openHitchDialog(message) {
   const botch = message.system.rolled.every(d => d.hitch);
   const rollerKey = rollerKeyOf(message);
   const existing = getTraitStore().traits.filter(t => (t.kind === "complication") && (t.holder.actorId === rollerKey));
+  // Doom Pool (MOD, p. 32): a single hitch can add its die to the pool (several hitches: RQ-065).
+  const doomDie = (!botch && (open.length === 1) && modEnabled(getGameConfig(), "doomPool")
+    && (message.system.rolled.filter(d => d.hitch).length === 1)) ? open[0] : null;
   const pushed = pushedStressDie(message);
   const content = `
     ${botch ? `<p class="hint">${i18n.localize("CORTEX.Assets.Hitches.BotchHint")}</p>` : `<fieldset><legend>${i18n.localize("CORTEX.Assets.Hitches.Dice")}</legend>${dieChecks(open)}</fieldset>`}
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Target")}</label>
       <div class="form-fields"><select name="target">${options([
         ["new", i18n.localize("CORTEX.Assets.Hitches.New")],
+        ...(doomDie ? [["doom", i18n.format("CORTEX.Doom.FromHitch", { die: `d${doomDie.size}` })]] : []),
         ...existing.map(t => [t.id, `${i18n.localize("CORTEX.Assets.StepUp")}: ${t.name} d${t.dice[0]}`]),
         ...(pushed ? [["pushedStress", i18n.format("CORTEX.Assets.Hitches.PushedStress", { name: pushed.source.label })]] : [])
       ])}</select></div></div>
@@ -128,7 +134,8 @@ export async function openHitchDialog(message) {
   const hitchIds = botch ? message.system.rolled.map(d => d.id) : open.filter(d => data[`die.${d.id}`]).map(d => d.id);
   if ( !hitchIds.length ) return false;
   let target;
-  if ( data.target === "pushedStress" ) target = { kind: "pushedStress" };
+  if ( data.target === "doom" ) target = { kind: "doom" };
+  else if ( data.target === "pushedStress" ) target = { kind: "pushedStress" };
   else if ( data.target === "new" ) {
     const name = String(data.name ?? "").trim();
     if ( !name ) return notifyTraitStoreResult({ ok: false, code: "NAME_REQUIRED" });

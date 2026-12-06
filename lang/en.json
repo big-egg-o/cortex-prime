@@ -544,6 +544,7 @@
         "specialties": "Specialties: a specialty adds its dice to its skill's (Handbook p. 59)",
         "stress": "Stress (Handbook pp. 39–40)",
         "trauma": "Trauma (requires Stress, Handbook p. 41)",
+        "doomPool": "Doom Pool: the GM's pool of dice (Handbook p. 32)",
         "highlightTraits": "Highlighting Other Traits (Handbook p. 50)",
         "skillSpecialtySplit": "Skill and Specialty Split: a specialty replaces its skill's dice (Handbook p. 59)",
         "pushingStress": "Pushing Stress: push your own stress into your pool for 1 PP (requires Stress, Handbook p. 40)"
@@ -648,9 +649,66 @@
         "PRIME_SETS_TOO_FEW": "Fewer than two trait sets have the prime role. You can still save. The Handbook advises at least two prime sets, since they give most rolls their basic dice (pp. 26, 47)."
       }
     },
+    "Doom": {
+      "Title": "Doom pool",
+      "Empty": "No dice",
+      "Add": "Add die",
+      "AddSize": "Size of the die to add",
+      "StepUp": "Step this d{size} up once",
+      "Spend": "Spend this d{size}",
+      "SpendPp": "Spend as 1 PP",
+      "Hint": "A PP costs the d6, or the smallest larger die. A d12 can't be stepped up. Set the starting dice by hand. A single hitch can add its die from the roll card.",
+      "SelectDie": "Select d{size} for a scene effect",
+      "SceneSpend": "Scene effect",
+      "SceneHint": "Choose one die above, or two to end the scene. The GM narrates the effect.",
+      "PaySelected": "Spend selected dice",
+      "Effect": {
+        "asset": "Create a scene asset",
+        "complication": "Create a scene complication",
+        "distinction": "Create a scene distinction",
+        "interrupt": "Interrupt action order",
+        "extra": "Add an extra",
+        "gmc": "Bring in a GMC",
+        "split": "Split the party",
+        "endScene": "End the scene"
+      },
+      "Guidance": {
+        "asset": "The scene asset takes the rating of the die spent.",
+        "complication": "The scene complication takes the rating of the die spent.",
+        "distinction": "Usually d8 or higher. Either side can use the distinction.",
+        "interrupt": "Match or exceed the next PC's highest combat or senses trait.",
+        "extra": "The extra has one trait rated at the die spent.",
+        "gmc": "Match the arriving GMC's highest trait.",
+        "split": "Usually d10 or d12, with at least one PC in each group.",
+        "endScene": "Usually two d12s. The GM describes how the scene ends."
+      },
+      "FromHitch": "Add {die} to the doom pool",
+      "Log": {
+        "FromHitch": "Doom pool: a hitch added its die, now {pool}",
+        "Added": "Doom pool: {die} added, now {pool}",
+        "Stepped": "Doom pool: {die} stepped up, now {pool}",
+        "Spent": "Doom pool: {die} spent, now {pool}",
+        "Scene": "Doom pool: {effect} ({die} spent), now {pool}",
+        "SpentPp": "Doom pool: {die} spent as 1 PP, now {pool}"
+      },
+      "Errors": {
+        "SELECT_ONE_DOOM_DIE": "Choose one doom die for this effect.",
+        "SELECT_TWO_DOOM_DICE": "Choose two doom dice to end the scene.",
+        "DOOM_REPLY_LOST": "The active GM did not confirm the change. Check the pool and chat before trying again.",
+        "GM_REQUIRED": "An active GM is required to change the doom pool.",
+        "DOOM_D12_STEP": "A d12 in the doom pool can't be stepped up.",
+        "NO_DOOM_DIE_FOR_PP": "The doom pool has no d6 or larger die to spend as a PP.",
+        "DOOM_DIE_NOT_FOUND": "That die isn't in the doom pool any more.",
+        "INVALID_DOOM_POOL": "The stored doom pool isn't a list of dice."
+      }
+    },
     "PlotPoints": {
       "Title": "Plot points",
       "Bank": "GM bank",
+      "RemoveFromBank": "Remove 1 PP from the GM bank",
+      "AddToBank": "Add 1 PP to the GM bank",
+      "RemoveFromPc": "Remove 1 PP from {name}",
+      "AwardToPc": "Award 1 PP to {name}",
       "Award": "Award 1 PP",
       "Adjust": "Adjust by 1 PP (GM)",
       "RecordGain": "Record 1 PP gained (SFX)",
@@ -665,6 +723,7 @@
         "D4_COMPLICATION": "d4 complication",
         "SFX_GAIN": "SFX",
         "HITCH_COMPLICATION": "Complication from a hitch",
+        "HITCH_DOOM": "Hitch added to the doom pool",
         "HITCH_PUSHED_STRESS": "Hitch on pushed stress",
         "GIVE_IN": "Gave in",
         "AWARD": "Award",
@@ -821,6 +880,8 @@
         "HITCHES_NOT_OPPORTUNITIES": "A player's hitches are the GM's to activate.",
         "OPPORTUNITY_USE_NOT_LISTED": "Opportunities step a complication down or an asset up.",
         "BOTCH_ONE_COMPLICATION": "On a botch every die goes into one complication.",
+        "DOOM_POOL_OFF": "Turn on the Doom Pool mod before adding hitches to it.",
+        "RULING_PENDING": "This case is waiting for a rules decision, so it isn't automated yet. Handle it by hand.",
         "EMPTY_ALLOCATION": "Choose at least one die.",
         "HITCH_NOT_FOUND": "That die isn't on this roll.",
         "NOT_A_HITCH": "That die isn't a hitch.",

@@ -101,7 +101,7 @@ describe("the trait store (ADR-057, step 4.8a)", () => {
     const again = run(PLAYER, req, first.store).value;
     expect(again).toEqual({
       store: first.store, payment: null, removedIds: [], replayed: true, warnings: [], changes: [], takenOut: [], roll: null, card: null,
-      actorEntries: [], stressHits: []
+      actorEntries: [], doom: null, stressHits: []
     });
     expect(run(GM, req, first.store)).toEqual(refused("ACTION_ID_REUSED"));
   });
