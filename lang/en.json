@@ -791,8 +791,14 @@
         "None": "none",
         "One": "a {sizes} complication",
         "Many": "{sizes} complications",
-        "NoComplication": "no complication"
-      }
+        "NoComplication": "no complication",
+        "StressButton": "Take stress instead",
+        "StressOffer": "With Stress, {side} isn't taken out but takes {stress} instead. No PP is spent.",
+        "StressTestOffer": "If {side} is taken out, they take stress instead. No PP is spent.",
+        "Stress": "{sizes} stress",
+        "NoStress": "no stress"
+      },
+      "StayedInStress": "{side} isn't taken out and takes {complications} instead (Stress, no PP)."
     },
     "Assets": {
       "Tracker": "Assets & Complications",
