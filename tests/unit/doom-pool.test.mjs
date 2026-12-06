@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_DOOM_START, doomAdd, doomFromHitch, doomPoolWellFormed, doomSceneSpend, doomSpend, doomSpendForPlotPoint, doomStart,
-  doomStepUp, parseDoomDice
+  DEFAULT_DOOM_START, DOOM_KIND, doomAdd, doomFromHitch, doomPoolChoices, doomPoolWellFormed, doomSceneSpend, doomSpend,
+  doomSpendForContest, doomSpendForPlotPoint, doomStart, doomStepUp, parseDoomDice
 } from "../../module/rules/doom-pool.mjs";
 
 describe("Doom Pool (MOD, Handbook p. 32)", () => {
@@ -108,5 +108,28 @@ describe("doomStart and parseDoomDice (Doom Pool, MOD, p. 32; RQ-064 C with A as
     expect(parseDoomDice("d6 d7")).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
     expect(parseDoomDice("6 6")).toEqual({ ok: false, code: "INVALID_DIE_SIZE" });
     expect(parseDoomDice(null)).toEqual({ ok: false, code: "INVALID_INPUT" });
+  });
+});
+
+describe("doom rolls (Doom Pool, MOD, p. 32, rules 6 and 7; RQ-068 A)", () => {
+  const label = size => `Doom d${size}`;
+
+  it("offers each doom die once, smallest first, as a doom source", () => {
+    expect(doomPoolChoices([10, 6, 6], label)).toEqual([
+      { group: "doom", traitId: "doom.0", name: "Doom d6", kind: "doom", size: 6, source: { kind: "doom", traitId: "doom.0", label: "Doom d6" }, warnings: [], d4Gain: false },
+      { group: "doom", traitId: "doom.1", name: "Doom d6", kind: "doom", size: 6, source: { kind: "doom", traitId: "doom.1", label: "Doom d6" }, warnings: [], d4Gain: false },
+      { group: "doom", traitId: "doom.2", name: "Doom d10", kind: "doom", size: 10, source: { kind: "doom", traitId: "doom.2", label: "Doom d10" }, warnings: [], d4Gain: false }
+    ]);
+    expect(doomPoolChoices([], label)).toEqual([]);
+    expect(doomPoolChoices([5], label)).toEqual([]);
+    expect(DOOM_KIND).toBe("doom");
+  });
+
+  it("DM-09: a contest pool spends its doom dice from the pool before the roll", () => {
+    const pool = [{ size: 8, source: { kind: "doom" } }, { size: 6, source: { kind: "trait" } }, { size: 6, source: { kind: "doom" } }];
+    expect(doomSpendForContest([6, 8, 10], pool)).toEqual({ ok: true, value: { dice: [10], spent: [6, 8] } });
+    expect(doomSpendForContest([6, 10], pool)).toEqual({ ok: false, code: "DOOM_DIE_NOT_FOUND" });
+    expect(doomSpendForContest([6], [{ size: 6, source: { kind: "trait" } }])).toEqual({ ok: true, value: { dice: [6], spent: [] } });
+    expect(doomSpendForContest([3], pool)).toEqual({ ok: false, code: "INVALID_DOOM_POOL" });
   });
 });

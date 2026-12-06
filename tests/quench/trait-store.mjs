@@ -430,6 +430,39 @@ export function registerTraitStoreBatch(quench) {
         });
       });
 
+      describe("a doom roll (Doom Pool, MOD, p. 32, rule 6; RQ-068 A)", () => {
+        it("the GM rolls doom dice from the builder; for a test they stay in the pool and 1s are opportunities", async () => {
+          const config = getGameConfig();
+          const world = game.settings.storage.get("world");
+          const stored = world.getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`) ? getDoomPool() : null;
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: true };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6, 8, 10]);
+          await game.user.unsetFlag(SYSTEM_ID, "pool");
+          const builder = await openPoolBuilder();
+          try {
+            await builder.render({ force: true });
+            for ( const id of ["doom.0", "doom.1", "doom.2"] ) {
+              assert.isOk(builder.element.querySelector(`[data-action="addTemporaryTrait"][data-trait-id="${id}"]`), id);
+            }
+            assert.isTrue(await builder.addTemporaryTrait("doom.0"));
+            assert.isFalse(await builder.addTemporaryTrait("doom.0"), "each doom die once");
+            assert.isTrue(await builder.addTemporaryTrait("doom.2"));
+            const card = await builder.rollPool([1, 7]);
+            assert.deepEqual(card.system.rolled.map(d => [d.source.kind, d.size]), [["doom", 6], ["doom", 10]]);
+            assert.deepEqual(getDoomPool(), [6, 8, 10], "a test's doom roll leaves the pool as it was");
+            assert.isTrue(card.system.rolled[0].hitch, "a 1 on a doom die is an opportunity for the players");
+          } finally {
+            await builder.close();
+            await game.user.unsetFlag(SYSTEM_ID, "pool");
+            if ( stored ) await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, stored);
+            else await world.getSetting(`${SYSTEM_ID}.${DOOM_POOL_SETTING}`)?.delete();
+            await setGameConfig(config);
+          }
+        });
+      });
+
       describe("opportunities on the GM's roll (step 4.8b)", () => {
         it("steps a complication down for 1 PP, writing the store, the balance, the entry and the card together", async () => {
           const pc = await createActor("pc", "Ana", { plotPoints: 2 });

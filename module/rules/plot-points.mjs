@@ -344,7 +344,9 @@ export function poolPpFacts(input) {
  * character pays; for the bank the warning BANK_SPEND_NOT_LISTED with the count instead, and the
  * dice stay. Then copies of the SFX lines recorded on the card. Call it only for a selection
  * validateSelection accepts (PP-E09). Free results from a mod must never be counted in
- * extraResultsPaid.
+ * extraResultsPaid. With `doomRoll` (Doom Pool, MOD, p. 32, rule 6; RQ-068) the bank's paid results
+ * aren't a bank spend: the GM spends each added die from the doom pool instead, so the warning
+ * DOOM_EXTRA_RESULT with the count takes EXTRA_RESULT's place.
  *
  * Check order: (1) selection is a plain object, else INVALID_PP_INPUT; (2) both paid counters,
  * read as 0 when missing, are whole numbers from 0, else INVALID_PP_AMOUNT; (3) sfxLines is an
@@ -353,6 +355,7 @@ export function poolPpFacts(input) {
  * @param {{extraResultsPaid?: number, extraEffectDicePaid?: number}} input.selection
  * @param {import("./types.mjs").PpLine[]} [input.sfxLines]
  * @param {import("./types.mjs").AccountRef} input.payer
+ * @param {boolean} [input.doomRoll] - the roll has doom dice and the Doom Pool mod is on
  * @returns {import("./types.mjs").EngineResult<{lines: import("./types.mjs").PpLine[],
  *   warnings: import("./types.mjs").PpWarning[]}>}
  */
@@ -368,7 +371,10 @@ export function rollPpFacts(input) {
 
   const lines = [];
   const warnings = [];
-  if ( results > 0 ) lines.push({ reason: "EXTRA_RESULT", direction: "spend", amount: results });
+  if ( (results > 0) && (input.doomRoll === true) && (payer.kind === "bank") ) {
+    warnings.push({ code: "DOOM_EXTRA_RESULT", count: results });
+  }
+  else if ( results > 0 ) lines.push({ reason: "EXTRA_RESULT", direction: "spend", amount: results });
   if ( effects > 0 ) {
     if ( payer.kind === "actor" ) lines.push({ reason: "EXTRA_EFFECT_DIE", direction: "spend", amount: effects });
     else warnings.push({ code: "BANK_SPEND_NOT_LISTED", count: effects });

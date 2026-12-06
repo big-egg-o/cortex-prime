@@ -28,6 +28,9 @@ import { prepareNonstandard } from "../dice/pool-roll-card.mjs";
 import { poolPpPreview, rollPpData } from "../plot-points/roll-pp.mjs";
 import { TEMP_TRAIT_CARD_WARNINGS, poolTraitChoices, usedD4ComplicationIds } from "../rules/trait-store.mjs";
 import { PUSHED_STRESS_KIND, pushedStressPoolDie, stressPoolChoices } from "../rules/stress.mjs";
+import { DOOM_KIND, doomPoolChoices, doomSpendForContest } from "../rules/doom-pool.mjs";
+import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
+import { modEnabled } from "../rules/mods.mjs";
 import { actorFromKey, getTraitStore, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest } from "../assets/trait-store.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -277,10 +280,19 @@ function speakerKey(speaker) {
  */
 function traitChoices(rollerKey) {
   const choices = poolTraitChoices(getTraitStore(), rollerKey);
-  const stress = stressChoices(rollerKey);
-  if ( choices.ok ) return [...choices.value, ...stress];
+  const extra = [...stressChoices(rollerKey), ...doomChoices()];
+  if ( choices.ok ) return [...choices.value, ...extra];
   console.warn(`cortex-prime | The temporary traits couldn't be listed: ${choices.code}`);
-  return stress;
+  return extra;
+}
+
+/**
+ * The doom dice a GM may roll (doomPoolChoices; Doom Pool, MOD, p. 32; RQ-068), when the mod is on.
+ * @returns {ReturnType<typeof doomPoolChoices>}
+ */
+function doomChoices() {
+  if ( !game.user.isGM || !modEnabled(getGameConfig(), "doomPool") ) return [];
+  return doomPoolChoices(getDoomPool(), size => game.i18n.format("CORTEX.Doom.PoolDie", { die: `d${size}` }));
 }
 
 /**
@@ -351,6 +363,12 @@ function traitWarnings(pool, rollerKey) {
   return warnings;
 }
 
+/** Shows why a doom pool change was refused. */
+function notifyDoom(result) {
+  const key = `CORTEX.Doom.Errors.${result.code}`;
+  ui.notifications.warn(game.i18n.has(key) ? game.i18n.localize(key) : result.code);
+}
+
 /** Identifies the request shown when a roll control was rendered. */
 function targetKey(target) {
   return target ? `${target.messageId}/${target.side}/${target.rollIndex}` : "";
@@ -367,7 +385,7 @@ function rollDestination(pool, target) {
     const banner = game.i18n.format(fit.toBeat === null ? "CORTEX.Builder.TargetFirst" : "CORTEX.Builder.TargetToBeat",
       { side: side.label || speaker.alias, total: fit.toBeat });
     const participants = fit.record.sides.map(s => s.label).filter(Boolean).join(" / ");
-    return { speaker, banner: `${kind} · ${participants} · ${banner}`, toBeat: fit.toBeat };
+    return { speaker, banner: `${kind} · ${participants} · ${banner}`, toBeat: fit.toBeat, type: fit.record.type };
   }
   const traits = poolTraits(pool).value ?? [];
   const refs = new Set(traits.map(trait => trait.actorRef));
@@ -557,6 +575,15 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
       ui.notifications.warn(game.i18n.localize("CORTEX.Builder.TargetGone"));
       Hooks.callAll("cortexPrimePoolDestinationChanged");
       return;
+    }
+    // Doom Pool (MOD, p. 32, rule 7): doom dice added to a contest pool leave the doom pool first.
+    if ( (destination.type === "contest") && pool.some(d => d.source?.kind === DOOM_KIND) ) {
+      const spent = doomSpendForContest(getDoomPool(), pool);
+      if ( !spent.ok ) return void notifyDoom(spent);
+      for ( const size of spent.value.spent ) {
+        const result = await changeDoomPool("spend", { size });
+        if ( !result.ok ) return void notifyDoom(result);
+      }
     }
     const report = currentPoolReport(pool);
     const rollable = rollablePool(pool);

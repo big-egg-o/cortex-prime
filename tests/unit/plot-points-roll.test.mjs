@@ -219,6 +219,16 @@ describe("poolPpFacts (rules 7, 9, 11)", () => {
 });
 
 describe("rollPpFacts (rules 12 to 14)", () => {
+  it("DM-08 and RQ-068: a doom roll's added results warn the GM to spend doom dice instead of the bank's PP", () => {
+    const BANK = { kind: "bank" };
+    expect(rollPpFacts({ selection: { extraResultsPaid: 2 }, payer: BANK, doomRoll: true }).value)
+      .toEqual({ lines: [], warnings: [{ code: "DOOM_EXTRA_RESULT", count: 2 }] });
+    expect(rollPpFacts({ selection: { extraResultsPaid: 1 }, payer: BANK }).value.lines)
+      .toEqual([{ reason: "EXTRA_RESULT", direction: "spend", amount: 1 }]);
+    expect(rollPpFacts({ selection: { extraResultsPaid: 1 }, payer: PC, doomRoll: true }).value.lines)
+      .toEqual([{ reason: "EXTRA_RESULT", direction: "spend", amount: 1 }]);
+  });
+
   it("PP-07 an SFX gain recorded by hand: settle 1 → 2", () => {
     const sfx = gain("SFX_GAIN", 1, false, { label: "Second Wind" });
     const facts = rollPpFacts({ selection: {}, sfxLines: [sfx], payer: PC });
