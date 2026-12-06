@@ -280,8 +280,9 @@ export function createAsset(input) {
 
 /**
  * Keeps an asset for the session, opens it to everyone in the scene, or hands a clue asset to
- * another character after it was made (rules 7 to 9; RQ-049): one line each, none for the GM's.
- * Handing a clue over leaves its duration as it is.
+ * another character after it was made (rules 7 to 9; RQ-049): one line each. This includes an
+ * asset the GM made when a player upgrades it (RQ-073 B); the GM's own free route is
+ * `free: true`, for the GM acting on their own asset. Handing a clue over leaves its duration as it is.
  *
  * Check order: (1) checkTemporaryTrait; (2) not an asset, NOT_AN_ASSET; (3) upgrade is
  * `{kind: "keep"}`, `{kind: "open"}` or `{kind: "give", holder}`, else INVALID_INPUT; (4) keep:
@@ -289,9 +290,10 @@ export function createAsset(input) {
  * (INVALID_INPUT), SAME_HOLDER.
  * @param {TemporaryTrait} asset
  * @param {{kind: "keep"|"open"|"give", holder?: TraitHolder}} upgrade
+ * @param {{free?: boolean}} [options] - free: no PP line, for the GM upgrading their own asset
  * @returns {import("./types.mjs").EngineResult<{trait: TemporaryTrait, ppLines: import("./types.mjs").PpLine[]}>}
  */
-export function upgradeAsset(asset, upgrade) {
+export function upgradeAsset(asset, upgrade, { free = false } = {}) {
   const checked = checkTemporaryTrait(asset);
   if ( !checked.ok ) return checked;
   const trait = checked.value;
@@ -317,7 +319,7 @@ export function upgradeAsset(asset, upgrade) {
     trait.holder = holder;
     reason = "ASSET_GIVE";
   }
-  return ok({ trait, ppLines: trait.origin === "gm" ? [] : [spend(reason, trait)] });
+  return ok({ trait, ppLines: free ? [] : [spend(reason, trait)] });
 }
 
 /**

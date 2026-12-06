@@ -266,7 +266,7 @@ function changed(traits, ppLines = [], removedIds = []) {
  * @returns {import("./types.mjs").EngineResult<{traits: object[], ppLines: object[], removedIds: string[],
  *   sceneBoosts?: object[], note?: {traitId: string, text: string}}>}
  */
-function applyAction(action, payload, store, actors, roll, card) {
+function applyAction(action, payload, store, actors, roll, card, sender) {
   const { traits } = store;
   const find = () => traits.find(t => t.id === payload.traitId);
   const replace = trait => traits.map(t => (t.id === trait.id ? trait : t));
@@ -302,7 +302,10 @@ function applyAction(action, payload, store, actors, roll, card) {
       return actThrough(payload, traits, card);
     case "keepAsset":
     case "openAsset": {
-      const upgraded = upgradeAsset(find(), { kind: action === "keepAsset" ? "keep" : "open" });
+      // RQ-073 B: a player pays 1 PP to keep or open an asset the GM made; the GM does it for free.
+      const target = find();
+      const upgraded = upgradeAsset(target, { kind: action === "keepAsset" ? "keep" : "open" },
+        { free: (target?.origin === "gm") && (sender?.isGM === true) });
       return upgraded.ok ? changed(replace(upgraded.value.trait), upgraded.value.ppLines) : upgraded;
     }
     case "step": {
@@ -699,7 +702,7 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
   }
   if ( request.revision !== current.revision ) return fail("STALE_REVISION");
 
-  const applied = applyAction(request.action, request.payload, current, actors, roll, card);
+  const applied = applyAction(request.action, request.payload, current, actors, roll, card, sender);
   if ( !applied.ok ) return applied;
   const pending = applied.value.roll?.pending === true;
   const payer = (request.action === "activateHitches") ? roll.payerKey : actorKey;
