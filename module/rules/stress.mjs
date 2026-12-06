@@ -352,3 +352,38 @@ export function stressStayIn(config, system, stayIn) {
   if ( !system || !stressTypes(config, system).length ) return { ...stayIn, stress: false };
   return { ...stayIn, routes: [{ route: STRESS_STAY_IN_ROUTE, changes: [] }], stress: true };
 }
+
+/** The source kind of a PC's stress die put into a pool against them (RQ-059). */
+export const STRESS_KIND = "stress";
+
+/**
+ * The stress dice a roller may add to their pool (Stress, MOD, Handbook p. 39; RQ-059 A, RQ-060 B).
+ * Stress works like a complication against its holder: another PC's stress of d6 or more goes into
+ * the opposing pool when it bears on the action, and the roller's own d4 stress goes into their own
+ * pool for 1 PP. The roller's larger stress isn't offered (that is Pushing Stress), nor is another
+ * PC's d4 stress, which only ever goes into its holder's pool. GMCs hold no stress.
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {{actorKey: string, name: string, system: object}[]} holders - the PCs, each once
+ * @param {string|null} rollerKey
+ * @returns {{group: "own"|"stress", traitId: string, name: string, kind: "stress", size: number,
+ *   source: {kind: "stress", actorId: string, traitId: string, label: string}, warnings: string[],
+ *   d4Gain: boolean}[]} in holder order, the roller's own first
+ */
+export function stressPoolChoices(config, holders, rollerKey) {
+  if ( !Array.isArray(holders) ) return [];
+  const own = [];
+  const others = [];
+  for ( const { actorKey, name, system } of holders ) {
+    if ( (typeof actorKey !== "string") || !system ) continue;
+    const mine = (rollerKey !== null) && (actorKey === rollerKey);
+    for ( const type of stressTypes(config, system) ) {
+      if ( !type.die || (mine !== (type.die === 4)) ) continue;
+      const label = `${name}: ${type.name}`;
+      (mine ? own : others).push({
+        group: mine ? "own" : "stress", traitId: `${actorKey}#${type.typeId}`, name: label, kind: STRESS_KIND, size: type.die,
+        source: { kind: STRESS_KIND, actorId: actorKey, traitId: type.typeId, label }, warnings: [], d4Gain: mine
+      });
+    }
+  }
+  return [...own, ...others];
+}

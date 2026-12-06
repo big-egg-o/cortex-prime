@@ -42,7 +42,7 @@ describe("ROLL_REASONS", () => {
   it("lists the reasons a roll's lines may carry, frozen", () => {
     expect(ROLL_REASONS).toEqual([
       "HINDER", "D4_COMPLICATION", "SFX_GAIN", "HITCH_COMPLICATION", "HITCH_DOOM", "EXTRA_TRAIT", "EXTRA_RESULT", "EXTRA_EFFECT_DIE",
-      "SFX_SPEND", "PUSH_STRESS", "HITCH_PUSHED_STRESS"
+      "SFX_SPEND", "PUSH_STRESS", "HITCH_PUSHED_STRESS", "D4_STRESS"
     ]);
     expect(Object.isFrozen(ROLL_REASONS)).toBe(true);
   });
@@ -450,6 +450,27 @@ describe("Pushing Stress (MOD, Handbook p. 40) on the pool's lines", () => {
     });
     expect(poolPpFacts({ entries: [pushed("gmc1")], traitCost: null, rollerActorId: "gmc1", payer: BANK }).value).toEqual({
       lines: [], warnings: [{ code: "BANK_SPEND_NOT_LISTED", label: "Fatigue", count: 1 }]
+    });
+  });
+});
+
+describe("poolPpFacts and a PC's stress (Stress, MOD, p. 39; RQ-059)", () => {
+  const PC = { kind: "actor", actorId: "pc1" };
+  const stress = (actorId, traitId, size, label = "Fatigue") => ({ size, source: { kind: "stress", actorId, traitId, label } });
+
+  it("pays the roller 1 PP for their own d4 stress, and nothing for another's", () => {
+    expect(poolPpFacts({ entries: [stress("pc1", "t1", 4)], traitCost: null, rollerActorId: "pc1", payer: PC }).value).toEqual({
+      lines: [{ reason: "D4_STRESS", direction: "gain", amount: 1, label: "Fatigue", usableThisRoll: true }], warnings: []
+    });
+    expect(poolPpFacts({ entries: [stress("pc2", "t1", 4)], traitCost: null, rollerActorId: "pc1", payer: PC }).value).toEqual({
+      lines: [], warnings: [{ code: "D4_STRESS_NOT_OWN", label: "Fatigue" }]
+    });
+  });
+
+  it("lets one stress type of a PC in free, and flags a second type for the GM's PP", () => {
+    const entries = [stress("pc2", "t1", 8), stress("pc2", "t2", 6, "Fear"), stress("pc3", "t1", 10)];
+    expect(poolPpFacts({ entries, traitCost: null, rollerActorId: "gmc", payer: { kind: "bank" } }).value).toEqual({
+      lines: [], warnings: [{ code: "SECOND_STRESS_TYPE", label: "Fear", actorId: "pc2" }]
     });
   });
 });

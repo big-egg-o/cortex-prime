@@ -137,7 +137,8 @@
         "own": "The roller's",
         "scene": "This scene",
         "open": "Open assets",
-        "complications": "Others' complications"
+        "complications": "Others' complications",
+        "stress": "Others' stress"
       },
       "TraitWarnings": {
         "ASSET_NOT_AVAILABLE": "Another character's asset that isn't open.",
@@ -743,7 +744,8 @@
         "ACT_THROUGH_COMPLICATION": "Acted through a complication",
         "SIGNATURE_ASSET_RECOVER": "Signature asset recovered",
         "RELATIONSHIP_CREATE": "Relationship for the session",
-        "ROLL": "Roll settled"
+        "ROLL": "Roll settled",
+        "D4_STRESS": "d4 stress"
       },
       "Errors": {
         "INVALID_PP_AMOUNT": "Plot points change by whole numbers only.",
@@ -770,7 +772,9 @@
         "PP_NOT_YET_USABLE": "Only a plot point from this roll's own dice would cover this.",
         "BANK_SPEND_NOT_LISTED": "The bank has no price for this; the GM adjusts by hand if the table charges one.",
         "D4_COMPLICATION_NOT_OWN": "Only the roller's own d4 complication earns a plot point.",
-        "PUSHED_STRESS_NOT_OWN": "Only the roller can push their own stress; this die costs nothing here."
+        "PUSHED_STRESS_NOT_OWN": "Only the roller can push their own stress; this die costs nothing here.",
+        "D4_STRESS_NOT_OWN": "Only the roller's own d4 stress goes into their pool and earns a plot point.",
+        "SECOND_STRESS_TYPE": "A second stress type of the same PC: the GM pays that player 1 PP for it."
       },
       "Settle": "Settle plot points",
       "Settled": "Plot points settled.",
@@ -839,7 +843,8 @@
       },
       "Kinds": {
         "asset": "Asset",
-        "complication": "Complication"
+        "complication": "Complication",
+        "stress": "Stress"
       },
       "Origins": {
         "pp": "bought",

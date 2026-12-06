@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import {
-  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, traumaAfterStressOut
+  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, traumaAfterStressOut
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -286,5 +286,25 @@ describe("stressStayIn (Stress, MOD, p. 39; RQ-070)", () => {
     expect(stressStayIn(defaultGameConfig(), { traits: {} }, stayIn)).toEqual({ ...stayIn, stress: false });
     config.mods.stress.enabled = false;
     expect(stressStayIn(config, system, stayIn)).toEqual({ ...stayIn, stress: false });
+  });
+});
+
+describe("stressPoolChoices (Stress, MOD, p. 39; RQ-059 A)", () => {
+  it("offers other PCs' stress of d6 or more and the roller's own d4 only", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const at = die => apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, dice: [die] }] } });
+    const holders = [
+      { actorKey: "A", name: "Ada", system: at(8) }, { actorKey: "B", name: "Bo", system: at(4) },
+      { actorKey: "R", name: "Rex", system: at(4) }, { actorKey: "S", name: "Sol", system }
+    ];
+    expect(stressPoolChoices(config, holders, "R")).toEqual([
+      { group: "own", traitId: `R#${typeId}`, name: "Rex: Fatigue", kind: "stress", size: 4,
+        source: { kind: "stress", actorId: "R", traitId: typeId, label: "Rex: Fatigue" }, warnings: [], d4Gain: true },
+      { group: "stress", traitId: `A#${typeId}`, name: "Ada: Fatigue", kind: "stress", size: 8,
+        source: { kind: "stress", actorId: "A", traitId: typeId, label: "Ada: Fatigue" }, warnings: [], d4Gain: false }
+    ]);
+    expect(stressPoolChoices(config, [{ actorKey: "A", name: "Ada", system: at(8) }], "A")).toEqual([]);
+    config.mods.stress.enabled = false;
+    expect(stressPoolChoices(config, holders, null)).toEqual([]);
   });
 });

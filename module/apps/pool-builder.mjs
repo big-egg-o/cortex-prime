@@ -27,7 +27,7 @@ import { postPoolRoll } from "../dice/post-pool-roll.mjs";
 import { prepareNonstandard } from "../dice/pool-roll-card.mjs";
 import { poolPpPreview, rollPpData } from "../plot-points/roll-pp.mjs";
 import { TEMP_TRAIT_CARD_WARNINGS, poolTraitChoices, usedD4ComplicationIds } from "../rules/trait-store.mjs";
-import { PUSHED_STRESS_KIND, pushedStressPoolDie } from "../rules/stress.mjs";
+import { PUSHED_STRESS_KIND, pushedStressPoolDie, stressPoolChoices } from "../rules/stress.mjs";
 import { actorFromKey, getTraitStore, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest } from "../assets/trait-store.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -277,9 +277,33 @@ function speakerKey(speaker) {
  */
 function traitChoices(rollerKey) {
   const choices = poolTraitChoices(getTraitStore(), rollerKey);
-  if ( choices.ok ) return choices.value;
+  const stress = stressChoices(rollerKey);
+  if ( choices.ok ) return [...choices.value, ...stress];
   console.warn(`cortex-prime | The temporary traits couldn't be listed: ${choices.code}`);
-  return [];
+  return stress;
+}
+
+/**
+ * The PCs' stress dice the roller may add (stressPoolChoices; RQ-059): every world PC, and the
+ * roller's own actor when it is an unlinked token's.
+ * @param {string|null} rollerKey
+ * @returns {ReturnType<typeof stressPoolChoices>}
+ */
+function stressChoices(rollerKey) {
+  const actors = game.actors.filter(a => a.type === "pc");
+  const roller = rollerKey ? actorFromKey(rollerKey) : null;
+  if ( (roller?.type === "pc") && !actors.some(a => a.uuid === roller.uuid) ) actors.unshift(roller);
+  const holders = actors.map(a => ({ actorKey: a.uuid, name: a.name, system: a.system.toObject() }));
+  return stressPoolChoices(getGameConfig(), holders, rollerKey);
+}
+
+/**
+ * @param {import("../rules/types.mjs").PoolDie} die
+ * @returns {string|undefined} the key of the choice a die came from: a stress die's PC and type,
+ *   or a temporary trait's id
+ */
+function poolChoiceKey(die) {
+  return (die.source?.kind === "stress") ? `${die.source.actorId}#${die.source.traitId}` : die.source?.traitId;
 }
 
 /**
@@ -290,7 +314,7 @@ function traitChoices(rollerKey) {
  * @returns {{label: string, traits: object[]}[]}
  */
 function traitSection(pool, rollerKey) {
-  const inPool = new Set(pool.map(d => d.source?.traitId).filter(Boolean));
+  const inPool = new Set(pool.map(poolChoiceKey).filter(Boolean));
   const groups = new Map();
   for ( const choice of traitChoices(rollerKey) ) {
     if ( !groups.has(choice.group) ) {
@@ -569,9 +593,9 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
     const rollerKey = speakerKey(rollDestination(this.pool, this.#target).speaker);
     const choice = traitChoices(rollerKey).find(c => c.traitId === traitId);
     if ( !choice ) return refusePoolTrait("TRAIT_NOT_OFFERED");
-    if ( this.pool.some(d => d.source?.traitId === traitId) ) return refusePoolTrait("TRAIT_IN_POOL");
+    if ( this.pool.some(d => poolChoiceKey(d) === traitId) ) return refusePoolTrait("TRAIT_IN_POOL");
     await this.#savePool(pool => {
-      if ( pool.some(d => d.source?.traitId === traitId) ) return null;
+      if ( pool.some(d => poolChoiceKey(d) === traitId) ) return null;
       return appendToPool(pool, [{ size: choice.size, source: { ...choice.source } }]).value;
     });
     return true;
