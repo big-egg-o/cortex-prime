@@ -9,7 +9,9 @@
  */
 
 import { poolPpFacts, ppChangeAllowed, ppTotals, rollPpFacts, settleRoll, validateSelection } from "../rules/index.mjs";
-import { writeCompleteBatch } from "../config/world-settings.mjs";
+import { getGameConfig, writeCompleteBatch } from "../config/world-settings.mjs";
+import { modEnabled } from "../rules/mods.mjs";
+import { DOOM_KIND } from "../rules/doom-pool.mjs";
 import { balanceOperation, ledgerEntryData, lineText, payerFor, readAccount, rollAccount } from "./accounts.mjs";
 
 /**
@@ -108,8 +110,10 @@ export function rollLines(system) {
   const sfx = storedLines(pp.sfxLines);
   const counted = (system.state === "resolved") || validateSelection(system.rolled, system.selection).valid;
   const { extraResultsPaid = 0, extraEffectDicePaid = 0 } = counted ? system.selection : {};
+  // Doom Pool (MOD, p. 32, rule 6; RQ-068): a doom roll's added results are paid with doom dice.
+  const doomRoll = (system.rolled ?? []).some(d => d.source?.kind === DOOM_KIND) && modEnabled(getGameConfig(), "doomPool");
   const facts = rollPpFacts({
-    selection: { extraResultsPaid, extraEffectDicePaid }, sfxLines: sfx, payer: payerRef(pp.payer) ?? NO_PAYER
+    selection: { extraResultsPaid, extraEffectDicePaid }, sfxLines: sfx, payer: payerRef(pp.payer) ?? NO_PAYER, doomRoll
   });
   if ( !facts.ok ) return null;
   const pool = storedLines(pp.poolLines);

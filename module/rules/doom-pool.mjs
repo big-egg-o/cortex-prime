@@ -184,3 +184,45 @@ export function doomStart(leftover, start, keepLeftover) {
   }
   return ok(sorted([...leftover, ...added]));
 }
+
+/** The source kind of a die rolled from the doom pool (p. 32; RQ-068). */
+export const DOOM_KIND = "doom";
+
+/**
+ * The doom dice the GM may roll from the pool builder (p. 32; RQ-068 A): one choice per die in the
+ * pool, smallest first. A doom roll is a difficulty roll: the GM keeps two results and picks an
+ * effect die, and its 1s are the players' opportunities. Rolling a doom die for a test leaves it
+ * in the pool (rule 6); for a contest it is spent before the roll (rule 7), which the caller does.
+ * @param {number[]} dice - the doom pool
+ * @param {(size: number) => string} label - the die's label, such as "Doom d8"
+ * @returns {{group: "doom", traitId: string, name: string, kind: "doom", size: number,
+ *   source: {kind: "doom", traitId: string, label: string}, warnings: string[], d4Gain: false}[]}
+ */
+export function doomPoolChoices(dice, label) {
+  if ( !doomPoolWellFormed(dice) ) return [];
+  return sorted(dice).map((size, index) => {
+    const traitId = `doom.${index}`;
+    const name = label(size);
+    return { group: DOOM_KIND, traitId, name, kind: DOOM_KIND, size, source: { kind: DOOM_KIND, traitId, label: name },
+      warnings: [], d4Gain: false };
+  });
+}
+
+/**
+ * The doom dice a pool spends when it is rolled for a contest (p. 32, rule 7): each doom die leaves
+ * the pool before the roll. Refused when the pool no longer holds them all.
+ * @param {number[]} dice - the doom pool
+ * @param {{size: number, source?: {kind?: string}}[]} pool - the dice pool to be rolled
+ * @returns {import("./types.mjs").EngineResult<{dice: number[], spent: number[]}>}
+ */
+export function doomSpendForContest(dice, pool) {
+  if ( !doomPoolWellFormed(dice) ) return fail("INVALID_DOOM_POOL");
+  const remaining = sorted(dice);
+  const spent = [];
+  for ( const die of (Array.isArray(pool) ? pool : []).filter(d => d?.source?.kind === DOOM_KIND) ) {
+    const index = remaining.indexOf(die.size);
+    if ( index === -1 ) return fail("DOOM_DIE_NOT_FOUND");
+    spent.push(...remaining.splice(index, 1));
+  }
+  return ok({ dice: remaining, spent: sorted(spent) });
+}

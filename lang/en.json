@@ -138,7 +138,8 @@
         "scene": "This scene",
         "open": "Open assets",
         "complications": "Others' complications",
-        "stress": "Others' stress"
+        "stress": "Others' stress",
+        "doom": "Doom pool"
       },
       "TraitWarnings": {
         "ASSET_NOT_AVAILABLE": "Another character's asset that isn't open.",
@@ -714,7 +715,8 @@
       "SaveStart": "Save session start",
       "StartSessionHint": "Raises each assigned PC below 1 PP to 1 and starts the doom pool. The bank isn't filled while the Doom Pool mod is on.",
       "StepFromHitch": "Doom pool: step up a {die}",
-      "FromHitchHint": "Doom pool: the largest chosen hitch adds a die of its size, or steps up a doom die of that size or larger. Each further hitch steps it once more. Once per roll, for 1 PP."
+      "FromHitchHint": "Doom pool: the largest chosen hitch adds a die of its size, or steps up a doom die of that size or larger. Each further hitch steps it once more. Once per roll, for 1 PP.",
+      "PoolDie": "Doom {die}"
     },
     "PlotPoints": {
       "Title": "Plot points",
@@ -787,7 +789,8 @@
         "D4_COMPLICATION_NOT_OWN": "Only the roller's own d4 complication earns a plot point.",
         "PUSHED_STRESS_NOT_OWN": "Only the roller can push their own stress; this die costs nothing here.",
         "D4_STRESS_NOT_OWN": "Only the roller's own d4 stress goes into their pool and earns a plot point.",
-        "SECOND_STRESS_TYPE": "A second stress type of the same PC: the GM pays that player 1 PP for it."
+        "SECOND_STRESS_TYPE": "A second stress type of the same PC: the GM pays that player 1 PP for it.",
+        "DOOM_EXTRA_RESULT": "Doom roll: spend each added die from the doom pool in the Plot points window instead of a PP."
       },
       "Settle": "Settle plot points",
       "Settled": "Plot points settled.",
@@ -857,7 +860,8 @@
       "Kinds": {
         "asset": "Asset",
         "complication": "Complication",
-        "stress": "Stress"
+        "stress": "Stress",
+        "doom": "Doom die"
       },
       "Origins": {
         "pp": "bought",
