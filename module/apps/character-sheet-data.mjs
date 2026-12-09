@@ -227,15 +227,19 @@ function storedDice(entry) {
  * @param {string} prefix - the inputs' name up to the die index
  * @param {number[]} dice
  * @param {boolean} multiDice - whether a further die can be added to a rating that has one
+ * @param {boolean} [sameSize=false] - offer a rating of one size only that size for its next die
  * @returns {RatingSlot[]}
  */
-function ratingSlots(prefix, dice, multiDice) {
+function ratingSlots(prefix, dice, multiDice, sameSize = false) {
+  // A rating of one size offers only that size for its next die, so adding dice keeps it one size.
+  const oneSize = sameSize && (dice.length > 0) && dice.every(size => size === dice[0]);
   const slot = (index, value) => ({
     inputName: `${prefix}.${index}`,
     index,
     value,
     adds: value === null,
-    options: DIE_SIZES.map(size => ({ value: size, label: `d${size}`, selected: size === value }))
+    options: DIE_SIZES.filter(size => !oneSize || (value !== null) || (size === dice[0]))
+      .map(size => ({ value: size, label: `d${size}`, selected: size === value }))
   });
   const slots = dice.map((size, index) => slot(index, size));
   if ( (dice.length === 0) || multiDice ) slots.push(slot(dice.length, null));
@@ -348,13 +352,29 @@ function traitRow(set, def, entry, setShutDown) {
 }
 
 /**
+ * A free trait's row on any character. On a GMC (an actor with blocks) every free trait may hold
+ * several dice: a threat such as four goons at d8 is one trait (Stress and Trauma ST-PT3), and
+ * once it has dice of one size its next die is offered only in that size. The mob's dice are one
+ * size anyway; the boss's trait keeps every size, since a mixed boss is left to the GM.
+ * @param {object} system - the stored system data
+ * @param {object} entry - the stored free trait
+ * @returns {SheetTrait}
+ */
+function gmcFreeTraitRow(system, entry) {
+  const gmc = Array.isArray(system.blocks);
+  const boss = !!entry.id && (entry.id === system.bossTraitId);
+  const mob = !!entry.id && (entry.id === system.mobTraitId);
+  return freeTraitRow(entry, gmc || mob || boss, (gmc || mob) && !boss);
+}
+
+/**
  * One free trait's row: a name and a rating, in no set (TS-22). It has no fallback die, so an
  * empty rating is unrated, and neither Hinder nor a statement, which are set features. Its rating
  * gets a select per stored die, and a blank one only while it is empty.
  * @param {object} entry - what the actor stores
  * @returns {SheetTrait}
  */
-function freeTraitRow(entry, multiDice = false) {
+function freeTraitRow(entry, multiDice = false, sameSize = false) {
   const dice = storedDice(entry);
   const hasId = typeof entry.id === "string";
   const rating = effectiveRating(null, null, entry);
@@ -364,7 +384,7 @@ function freeTraitRow(entry, multiDice = false) {
     name: (typeof entry.name === "string") ? entry.name : "",
     dice: [...dice],
     editable: hasId,
-    slots: hasId ? ratingSlots(`${FREE_RATING_INPUTS}.${entry.id}`, dice, multiDice) : [],
+    slots: hasId ? ratingSlots(`${FREE_RATING_INPUTS}.${entry.id}`, dice, multiDice, sameSize) : [],
     fallbackDie: null,
     unrated: !rating.ok && (rating.code === "TRAIT_UNRATED"),
     noDice: false,
@@ -481,7 +501,7 @@ export function characterSheetView(system, config, layout) {
     });
   const freeTraits = (kind.freeTraits === true)
     ? (Array.isArray(system.freeTraits) ? system.freeTraits : []).filter(isPlainObject)
-      .map(entry => freeTraitRow(entry, !!entry.id && [system.mobTraitId, system.bossTraitId].includes(entry.id))) : null;
+      .map(entry => gmcFreeTraitRow(system, entry)) : null;
   return {
     kindStatus: "assigned", kind: { id: kind.id, name: kind.name }, sets, freeTraits,
     others: otherStoredTraits(system, config, kind, listed)

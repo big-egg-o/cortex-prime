@@ -448,6 +448,26 @@ describe("free traits (Character Sheets behaviour 9, TS-22)", () => {
     expect(view.others).toEqual({ sets: [], freeTraits: [], count: 0 });
   });
 
+  it("lets a GMC's free trait hold several dice, offering its next die in the size it has (ST-PT3)", () => {
+    const BOSS = "freeBoss00000000";
+    const system = deepFreeze({
+      schemaVersion: 1, kindId: null, traits: {}, blocks: ["free", "boss"], bossTraitId: BOSS, mobTraitId: null, sfx: [],
+      freeTraits: [{ id: DEPUTY, name: "Dock Goons", dice: [8, 8] }, { id: BREATH, name: "Lookout", dice: [] },
+        { id: BOSS, name: "Captain", dice: [10, 10] }]
+    });
+    const layout = { id: null, name: "", traitSetIds: [], freeTraits: true };
+    const [goons, lookout, boss] = characterSheetView(system, config, layout).freeTraits;
+    expect(goons.slots.map(s => [s.value, s.adds])).toEqual([[8, false], [8, false], [null, true]]);
+    expect(goons.slots[2].options.map(o => o.value)).toEqual([8]);
+    expect(goons.slots[0].options.map(o => o.value)).toEqual([4, 6, 8, 10, 12], "a stored die can still change size");
+    expect(lookout.slots.map(s => [s.value, s.adds])).toEqual([[null, true]]);
+    expect(lookout.slots[0].options).toHaveLength(5);
+    expect(boss.slots[2].options).toHaveLength(5, "a boss's dice may be mixed; the GM decides (GS-3)");
+    // A character that isn't a GMC keeps one die per free trait.
+    const minor = characterSheetView({ ...system, blocks: undefined, kindId: MINOR_GMC }, config).freeTraits[0];
+    expect(minor.slots.map(s => s.adds)).toEqual([false, false]);
+  });
+
   it("has no free-trait section for a kind without free traits", () => {
     expect(characterSheetView(pcSystem(), config).freeTraits).toBeNull();
   });
