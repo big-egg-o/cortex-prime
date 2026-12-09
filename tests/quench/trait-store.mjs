@@ -24,7 +24,8 @@ import { ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitContext, cardTraitFacts 
 import ActorTraitsApp from "../../module/apps/actor-traits-app.mjs";
 import { handleContestQuery } from "../../module/contest/relay.mjs";
 import { initialSystem } from "../../module/data/chat/contest-mapping.mjs";
-import { createContest } from "../../module/rules/index.mjs";
+import { applyResults, buildPool, createContest, resolve } from "../../module/rules/index.mjs";
+import { POOL_ROLL_SCHEMA_VERSION } from "../../module/data/chat/pool-roll.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 const TEST_FLAG = "quenchTraitStore";
@@ -593,6 +594,54 @@ export function registerTraitStoreBatch(quench) {
             assert.deepEqual(result, { ok: false, code: "NO_MATCHING_TRAUMA" });
             assert.deepEqual(fatigue().dice, [12]);
             assert.notOk(second.getFlag(SYSTEM_ID, CONSEQUENCE_FLAG), "a refusal writes nothing");
+          } finally {
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+          }
+        });
+
+        it("RQ-074 A: a failed test, not high stakes, offers stress at the opposition's effect die beside the d6", async () => {
+          const config = getGameConfig();
+          const harm = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID(16));
+          const stress = harm.traitSets.find(set => set.features.stress);
+          const typeId = stress.traits[0].id;
+          await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, harm);
+          try {
+            const pc = await createActor("pc", "Ana", { plotPoints: 1 });
+            // The GM's difficulty roll: d10:7, d8:6 for 13, the d8 that rolled 2 as effect die.
+            const pool = buildPool([10, 8, 8].map((size, i) => ({ size, source: { kind: "trait", label: `Die ${i + 1}` } })));
+            const rolled = applyResults(pool, [7, 6, 2]);
+            const selection = {
+              totalIds: [rolled[0].id, rolled[1].id], effectDieIds: [rolled[2].id], extraResultsPaid: 0, extraEffectDicePaid: 0, keepLimit: 2
+            };
+            const card = await ChatMessage.implementation.create({ type: "poolRoll", system: {
+              schemaVersion: POOL_ROLL_SCHEMA_VERSION, pool, rolled, selection, resolution: resolve(rolled, selection), state: "resolved"
+            } });
+            const started = await handleContestQuery({
+              action: "start", type: "test", difficultyMessageId: card.id, difficultyLevel: null, sides: [side("roller", pc), side("setter")]
+            }, { user: game.user });
+            assert.isTrue(started.ok, started.code);
+            const message = game.messages.get(started.value.messageId);
+            await act(message, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
+            const facts = cardTraitFacts(message, game.user);
+            const effectId = message.system.flow.oppositionEffects[0].id;
+            assert.deepEqual(facts.offered, [
+              { key: `failedTestHarm:${effectId}`, size: 8, cause: "failedTestHarm", required: false },
+              { key: "failedTest", size: 6, cause: "failedTest", required: false }
+            ]);
+            let result = await sendTraitStoreRequest("applyConsequence", { messageId: message.id, items: [
+              { key: `failedTestHarm:${effectId}`, target: { kind: "new", id: foundry.utils.randomID(16), name: "Hurt" } }
+            ] });
+            assert.deepEqual(result, { ok: false, code: "HARM_NEEDS_STRESS" });
+            result = await sendTraitStoreRequest("applyConsequence", { messageId: message.id, items: [
+              { key: `failedTestHarm:${effectId}`, target: { kind: "stress", setId: stress.id, typeId } }
+            ] });
+            assert.isTrue(result.ok, result.code);
+            assert.deepEqual(pc.system.toObject().traits[stress.id].entries.find(e => e.defId === typeId).dice, [8]);
+            assert.equal(pc.system.plotPoints, 1, "no PP moves");
+            assert.lengthOf(cardTraitFacts(message, game.user).offered.filter(o => o.key === "failedTest"), 1, "the d6 is still there");
+
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+            assert.deepEqual(cardTraitFacts(message, game.user).offered.map(o => o.key), ["failedTest"], "Stress off: only the d6");
           } finally {
             await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
           }

@@ -10,7 +10,7 @@
  */
 
 import { contestConsequence, expectedRoll, testResult } from "../rules/index.mjs";
-import { SUCCESS_CAUSE, consequenceComplications, effectAssetDice } from "../rules/trait-store.mjs";
+import { HARM_CAUSE, SUCCESS_CAUSE, consequenceComplications, effectAssetDice } from "../rules/trait-store.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 import { contestRecordOf, sideActor } from "../contest/records.mjs";
 import { bankSides, contestPpRecord } from "../plot-points/contest-pp.mjs";
@@ -84,9 +84,13 @@ export function cardTraitFacts(message, user) {
     const against = (success && setterKey && takesStress(setterKey)) ? tested.value.effects : [];
     const usedAgainst = new Set(facts.appliedKeys.filter(key => key.startsWith(`${SUCCESS_CAUSE}:`))
       .map(key => key.slice(SUCCESS_CAUSE.length + 1)));
+    // A failed test whose roller can take stress: the harm is stress at the opposition's largest
+    // effect die, high stakes or not (RQ-074 A). A typed difficulty has no effect die, so only the d6.
+    const rollerKey = actorKey("roller");
+    const harm = (!success && rollerKey && takesStress(rollerKey)) ? largestEffect(system.flow.oppositionEffects) : null;
     const offered = consequenceComplications({
       type: "test", success, stayIn: stayIn ? (stayIn.complications ?? []) : null,
-      against: against.filter(e => !facts.assetsMade.includes(e.id))
+      against: against.filter(e => !facts.assetsMade.includes(e.id)), harm
     });
     facts.offered = offered.ok ? offered.value : [];
     facts.holderKey = against.length ? setterKey : actorKey("roller");
@@ -111,6 +115,16 @@ export function cardTraitFacts(message, user) {
   facts.assetEffects = effectAssetDice({ type: "contest", consequence: c, usedAgainstLoser: stored });
   facts.assetHolderKey = actorKey(c.winner);
   return facts;
+}
+
+/**
+ * @param {{id: string, size: number}[]|undefined} effects
+ * @returns {{id: string, size: number}|null} the largest effect die, the first listed on a tie
+ */
+function largestEffect(effects) {
+  let largest = null;
+  for ( const e of effects ?? [] ) if ( !largest || (e.size > largest.size) ) largest = { id: e.id, size: e.size };
+  return largest;
 }
 
 /**
@@ -206,19 +220,23 @@ export async function openConsequenceDialog(message) {
   const stress = ["pc", "gmc"].includes(holder?.type) ? stressTypes(getGameConfig(), holder.system.toObject()) : [];
   const stressOptions = stress.map(t => [`stress|${t.setId}|${t.typeId}`,
     i18n.format("CORTEX.Assets.Consequence.Stress", { name: t.name, die: t.die ? `d${t.die}` : "–" })]);
+  // With a failed test's harm on offer (RQ-074 A), the d6 is the extra, so it starts unticked.
+  const harmOpen = open.some(o => o.cause === HARM_CAUSE);
   const rows = open.map(o => {
+    const harm = o.cause === HARM_CAUSE;
     const steps = held.filter(t => t.beyondD12 || (t.dice[0] >= o.size))
       .map(t => [t.id, `${i18n.localize("CORTEX.Assets.StepUp")}: ${t.name} ${dieLabel(t)}`]);
-    const choices = [["new", i18n.localize("CORTEX.Assets.Hitches.New")], ...steps, ...stressOptions];
-    const preferred = ["stayIn", SUCCESS_CAUSE].includes(o.cause) && stressOptions.length ? stressOptions[0][0] : "new";
+    const choices = harm ? stressOptions : [["new", i18n.localize("CORTEX.Assets.Hitches.New")], ...steps, ...stressOptions];
+    const preferred = ["stayIn", SUCCESS_CAUSE, HARM_CAUSE].includes(o.cause) && stressOptions.length ? stressOptions[0][0] : "new";
+    const checked = (harmOpen && (o.cause === "failedTest")) ? "" : " checked";
     const cause = i18n.localize(`CORTEX.Assets.Origins.${o.cause}`);
     return `<fieldset><legend>d${o.size} · ${esc(cause)}</legend>
       ${o.required ? "" : `<div class="form-group"><label>${i18n.localize("CORTEX.Assets.Consequence.Give")}</label>
-        <div class="form-fields"><input type="checkbox" name="give.${esc(o.key)}" checked></div></div>`}
-      <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Target")}</label>
+        <div class="form-fields"><input type="checkbox" name="give.${esc(o.key)}"${checked}></div></div>`}
+      <div class="form-group"><label>${i18n.localize(harm ? "CORTEX.Assets.Consequence.StressType" : "CORTEX.Assets.Hitches.Target")}</label>
         <div class="form-fields"><select name="target.${esc(o.key)}">${options(choices, preferred)}</select></div></div>
-      <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Name")}</label>
-        <div class="form-fields"><input type="text" name="name.${esc(o.key)}"></div></div>
+      ${harm ? "" : `<div class="form-group"><label>${i18n.localize("CORTEX.Assets.Name")}</label>
+        <div class="form-fields"><input type="text" name="name.${esc(o.key)}"></div></div>`}
     </fieldset>`;
   }).join("");
   const content = `<p class="hint">${i18n.localize("CORTEX.Assets.Consequence.Hint")}</p>${rows}`;
@@ -231,6 +249,7 @@ export async function openConsequenceDialog(message) {
   for ( const o of open ) {
     if ( !o.required && !data[`give.${o.key}`] ) continue;
     const choice = String(data[`target.${o.key}`] ?? "new");
+    if ( (o.cause === HARM_CAUSE) && !choice.startsWith("stress|") ) return notifyTraitStoreResult({ ok: false, code: "HARM_NEEDS_STRESS" });
     if ( choice.startsWith("stress|") ) {
       const [, setId, typeId] = choice.split("|");
       items.push({ key: o.key, target: { kind: "stress", setId, typeId } });

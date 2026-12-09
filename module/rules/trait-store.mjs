@@ -533,7 +533,7 @@ function signatureEntry(facts, entryId) {
  * d6 is the GM's choice. The card keeps the keys given, so a stay-in recorded later adds only its own.
  * With Stress on, the GM may give any of them as stress of one of the side's stress types instead
  * (RQ-070 reading C): those come back as `stressHits` for the handler, which writes them with the
- * rest or refuses the whole request.
+ * rest or refuses the whole request. A failed test's harm (HARM_CAUSE) is stress only (RQ-074 A).
  */
 function applyConsequence(payload, traits, actors, card) {
   if ( card.closed === true ) return fail("CARD_CLOSED");
@@ -563,6 +563,7 @@ function applyConsequence(payload, traits, actors, card) {
       if ( (typeof target.setId !== "string") || (typeof target.typeId !== "string") ) return fail("INVALID_INPUT");
       stressHits.push({ key: item.key, actorKey: card.holderKey, setId: target.setId, typeId: target.typeId, incoming: offer.size });
     }
+    else if ( offer.cause === HARM_CAUSE ) return fail("HARM_NEEDS_STRESS");
     else if ( target.kind === "existing" ) {
       const existing = traits.find(t => t.id === target.traitId);
       if ( existing && ((card.holderKey === null) || (holderKey(existing.holder) !== card.holderKey)) ) {
@@ -868,6 +869,12 @@ export function usedD4ComplicationIds(pool, rollerKey) {
 export const SUCCESS_CAUSE = "successfulTest";
 
 /**
+ * The cause of a failed test's harm with Stress on, and the prefix of its key: stress at the
+ * opposition's effect die (RQ-074 A). It can only be given as stress.
+ */
+export const HARM_CAUSE = "failedTestHarm";
+
+/**
  * The complications a test or contest card gives as its consequence (rules 21 to 23), each keyed by
  * its cause and effect die so the card can record which were given: a lost contest's through contestComplications (required); a test's stay-in complications
  * (required); a failed test with no stay-in, the GM's optional d6 (rule 21). A stay-in after a
@@ -875,8 +882,12 @@ export const SUCCESS_CAUSE = "successfulTest";
  * anything more in the tracker. A successful test against a character who can take stress offers,
  * for each of its effect dice (`against`), stress or a complication of that size for the setter
  * (p. 18; RQ-075 A), at the GM's choice; an effect die that already made an asset isn't passed.
+ * A failed test with no stay-in whose roller can take stress (Stress, MOD) also offers, before the
+ * d6, the harm at the opposition's effect die (`harm`), given only as stress and whatever the
+ * stakes (RQ-074 A). The d6 stays a separate option for a hindrance that isn't harm.
  * @param {{type: "contest", consequence: import("./types.mjs").Consequence, stayedIn: boolean}
- *   | {type: "test", success: boolean, stayIn: {size: number}[]|null, against?: {id: string, size: number}[]}} input
+ *   | {type: "test", success: boolean, stayIn: {size: number}[]|null, against?: {id: string, size: number}[],
+ *     harm?: {id: string, size: number}|null}} input
  * @returns {import("./types.mjs").EngineResult<{key: string, size: number, cause: string, required: boolean}[]>}
  */
 export function consequenceComplications(input) {
@@ -896,7 +907,13 @@ export function consequenceComplications(input) {
     else if ( Array.isArray(input.stayIn) ) {
       list = input.stayIn.map((c, i) => ({ key: `stayIn:${c.effectId ?? i}`, size: c.size, cause: "stayIn", required: true }));
     }
-    else list = [{ key: "failedTest", size: 6, cause: "failedTest", required: false }];
+    else {
+      list = [{ key: "failedTest", size: 6, cause: "failedTest", required: false }];
+      const harm = input.harm;
+      if ( isPlainObject(harm) && (typeof harm.id === "string") && DIE_SIZES.includes(harm.size) ) {
+        list.unshift({ key: `${HARM_CAUSE}:${harm.id}`, size: harm.size, cause: HARM_CAUSE, required: false });
+      }
+    }
   }
   else return fail("INVALID_INPUT");
   return ok(list);
