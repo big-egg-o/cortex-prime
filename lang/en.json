@@ -15,6 +15,7 @@
       "ExtraResultsPaid": "Extra results paid",
       "ExtraEffectDicePaid": "Extra effect dice paid",
       "Confirm": "Confirm",
+      "ConfirmAndSend": "Confirm and send",
       "StepUp": "Step up",
       "StepDown": "Step down",
       "TakeOutVictory": "Take-out / victory",
@@ -65,7 +66,7 @@
         "UnpricedMany": "No standard cost · {count} traits unpriced"
       },
       "Contest": {
-        "Held": "This roll waits for its test or contest: send it there. A choice for an effect die past d12 is made on that card.",
+        "Held": "This roll waits for its test or contest: Confirm sends it there. A choice for an effect die past d12 is made on that card.",
         "Sent": "This roll is on its test or contest card, and so are its effect dice now. A choice for an effect die past d12 is made there.",
         "Send": "Send to the card"
       }

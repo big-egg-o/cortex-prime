@@ -514,7 +514,7 @@ export function registerSheetPoolBatch(quench) {
           for ( const die of storedRoll(message).pool ) {
             assert.sameMembers(Object.keys(die.source), ["kind", "actorId", "traitId", "label"]);
           }
-          assert.lengthOf(userPool(), 4, "the pool is kept after the roll");
+          assert.lengthOf(userPool(), 0, "the pool empties after the roll (DP-PT1)");
         });
 
         it("warns of the character's missing prime sets when a location's scene distinction shares the pool", async () => {
@@ -549,7 +549,7 @@ export function registerSheetPoolBatch(quench) {
           assert.include(reasons[0], "Physical");
         });
 
-        it("CS-14 a challenged statement rolls its die three times, then steps down and leaves the kept pool (ADR-048)", async () => {
+        it("CS-14 a challenged statement rolls its die three times, then steps down, and the pool empties after the roll (ADR-048, DP-PT1)", async () => {
           await storeConfig(configWithStatements(ATTRIBUTES));
           const actor = await createCharacter(pcSystem().system, "challenge");
           await addTraitToPool(actor, ATTRIBUTES, SOCIAL, "challenge");
@@ -564,7 +564,7 @@ export function registerSheetPoolBatch(quench) {
           assert.lengthOf(message.system.pool, 4, "the roll had the three challenged dice");
           assert.deepInclude(storedEntry(actor, ATTRIBUTES, SOCIAL), { dice: [6], challenged: true, preChallengeDice: [8] });
           assert.deepEqual(storedEntry(actor, ATTRIBUTES, PHYSICAL).dice, [8]);
-          assert.deepEqual(userPool().map(d => d.source.traitId), [PHYSICAL]);
+          assert.deepEqual(userPool(), [], "the pool empties after the roll (DP-PT1)");
           assert.include(shown, game.i18n.format("CORTEX.Builder.SteppedDown", { trait: "Social" }));
         });
 

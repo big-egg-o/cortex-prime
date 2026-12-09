@@ -104,7 +104,7 @@ export function registerBuilderBatch(quench) {
           assert.sameMembers(second.pool.map(d => d.size), [8, 6]);
         });
 
-        it("rolls the pool with fixed results and posts it, keeping the pool", async () => {
+        it("rolls the pool with fixed results and posts it, then empties the pool (DP-PT1)", async () => {
           const app = await openBuilder();
           await app.addDie(8, "Source A");
           await app.addDie(6, "Source A");
@@ -118,8 +118,8 @@ export function registerBuilderBatch(quench) {
           assert.deepEqual(message.system.toObject().pool.map(fields), pool.map(fields));
           assert.equal(message.system.rolled[0].result, 5);
           assert.equal(message.system.rolled[1].result, 3);
-          // The message's cleaning works on a copy: the kept pool is exactly as it was.
-          assert.deepEqual(app.pool, pool, "rolling keeps the pool");
+          assert.deepEqual(app.pool, [], "the next roll starts from an empty pool");
+          assert.deepEqual(game.user.getFlag(FLAG_SCOPE, FLAG_KEY), []);
           // A pool of dice from no trait posts no warnings (ADR-029, RQ-030).
           assert.deepEqual(message.system.toObject().warnings, []);
           assert.deepEqual(message.system.toObject().unpricedTraits, []);

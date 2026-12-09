@@ -9,7 +9,7 @@
  * and adding it again with another choice replaces its dice (Character Sheets CS-D8). The builder
  * shows what the pool's traits cost and warn of, works them out again when the pool is rolled and
  * stores them on the roll message (ADR-029, ADR-047), and once a challenged statement is rolled,
- * steps its trait down and takes its dice out of the kept pool (ADR-048). The decisions are the
+ * steps its trait down (ADR-048). A pool empties once it is rolled (Dice & Pools DP-PT1). The decisions are the
  * pure functions of module/rules/pool-traits.mjs; this module reads and writes Foundry data.
  * @module apps/pool-builder
  */
@@ -17,7 +17,7 @@
 import {
   DIE_SIZES, DIFFICULTY_LEVELS, addTraitDice, appendToPool, challengedPoolTraits, difficultyLevelOfPool, doubleDie,
   expectedRoll, groupPoolTraitsByActor, mayActFor, poolDieGroupKey, poolTraitReport, poolTraits, rollablePool,
-  setDifficultyDice, specialtyPoolDice, stepDownsAfterChallenge, stepPoolDie, traitPoolDice, withoutPoolTraits
+  setDifficultyDice, specialtyPoolDice, stepDownsAfterChallenge, stepPoolDie, traitPoolDice
 } from "../rules/index.mjs";
 import { getGameConfig } from "../config/settings.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
@@ -125,14 +125,13 @@ function refusePoolTrait(code) {
 }
 
 /**
- * Writes the step-down of every challenged statement in a pool that has just been rolled, and
- * takes their dice out of the user's kept pool so a re-roll can't reuse them (ADR-048). All of
+ * Writes the step-down of every challenged statement in a pool that has just been rolled
+ * (ADR-048). All of
  * one actor's step-downs go into one Actor#update, where the character model's backstop checks
  * them: Foundry 14.369 keeps only the last update of an unlinked token whose delta has no name of
  * its own, so one roll must not become several updates of one actor (ADR-054). An actor that
  * can't be found, or that the user may no longer update, isn't stepped down and the user is told
  * once; a trait whose step-down is refused is told of and the actor's others are still written.
- * The dice of every challenged trait leave the pool either way.
  * @param {import("../rules/types.mjs").PoolDie[]} pool - the pool as it was rolled
  * @returns {Promise<boolean>} whether the pool had challenged traits
  */
@@ -164,8 +163,6 @@ async function stepDownChallenges(pool) {
       ui.notifications.info(game.i18n.format("CORTEX.Builder.SteppedDown", { trait: trait.label }));
     }
   }
-  const kept = withoutPoolTraits(userPool(), challenged.value.map(trait => trait.key)).value;
-  await game.user.setFlag(FLAG_SCOPE, FLAG_KEY, kept);
   return true;
 }
 
@@ -583,19 +580,20 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
   }
 
   /**
-   * Rolls the current pool via postPoolRoll and keeps it — players often roll a similar pool
-   * again. `results`, dev/test only, skips Foundry's dice the same way postPoolRoll's own
+   * Rolls the current pool via postPoolRoll, then empties it so the next roll starts clean
+   * (Dice & Pools DP-PT1; leftover dice led to wrong rolls in play). `results`, dev/test only, skips Foundry's dice the same way postPoolRoll's own
    * param does; the click action never passes it. What the pool's traits warn of and which have
    * no defined price are worked out from the actors' data now and stored on the message
    * (ADR-029 consequences, RQ-030, ADR-047); the dice are stored without the pool's trait marks
    * (rollablePool). Once the roll is posted, each challenged statement's trait is stepped down
-   * and its dice leave the kept pool (ADR-048).
+   * (ADR-048).
    *
    * With a target (Step 4.4 S3 proposal review), the target is checked again first: one that no
    * longer fits (the test or contest moved on, closed or is gone) is dropped with a notification,
    * and nothing is rolled. Otherwise the roll carries the target as the card's flag, is posted in
    * the "public" mode, and is spoken by the target side's actor when it has one; the target is
-   * cleared afterwards and the pool kept (ADR-012).
+   * cleared afterwards. A roll that doesn't go out (empty pool, stale target, refused doom
+   * spend) leaves the pool as it was.
    * @param {number[]} [results]
    * @param {string} [shownTarget] - the destination on the clicked control
    * @returns {Promise<ChatMessage|void>} nothing if the pool is empty or the target no longer fits
@@ -655,11 +653,7 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
       Hooks.callAll("cortexPrimePoolDestinationChanged");
     }
     await stepDownChallenges(pool);
-    // Pushed stress is spent with its roll: it steps up afterwards, so it leaves the kept pool.
-    const kept = userPool();
-    if ( kept.some(d => d.source?.kind === PUSHED_STRESS_KIND) ) {
-      await game.user.setFlag(FLAG_SCOPE, FLAG_KEY, kept.filter(d => d.source?.kind !== PUSHED_STRESS_KIND));
-    }
+    await game.user.setFlag(FLAG_SCOPE, FLAG_KEY, []);
     await finishWithoutHitches(message);
     return message;
   }
@@ -954,7 +948,7 @@ export async function openPoolBuilder({ beside } = {}) {
  * checks the target again with expectedRoll and drops one that no longer fits, with a
  * notification, rolling nothing. A roll for a target is posted in the "public" mode with the
  * card's flag `{messageId, side, rollIndex}`, the target side's actor as speaker, and the target
- * is cleared afterwards; the pool is kept (ADR-012).
+ * is cleared afterwards, and the pool empties (DP-PT1).
  * @param {{messageId: string, side: string, rollIndex: number}} target
  * @returns {Promise<PoolBuilder>}
  */

@@ -17,7 +17,7 @@ import { CONTEST_FLAG, holdOf, sendRollCard } from "../../module/contest/roll-ca
 import { initialSystem } from "../../module/data/chat/contest-mapping.mjs";
 import { POOL_ROLL_SCHEMA_VERSION } from "../../module/data/chat/pool-roll.mjs";
 import { applyCardChange } from "../../module/dice/card-actions.mjs";
-import { preparePoolRollCardContext } from "../../module/dice/pool-roll-card.mjs";
+import { confirmRollCard, preparePoolRollCardContext } from "../../module/dice/pool-roll-card.mjs";
 import {
   DIFFICULTY_SOURCE_KIND, applyResults, buildPool, createContest, difficultyLevelOfPool, dispatchStartRequest, resolve,
   stepEffectDie
@@ -318,7 +318,7 @@ export function registerContestStartBatch(quench) {
             assert.isFalse(card.blind);
             assert.equal(card.speaker.actor, ayla.id);
             assert.isNull(builder.target);
-            assert.lengthOf(builder.pool, 1, "the pool is kept (ADR-012)");
+            assert.lengthOf(builder.pool, 0, "the pool empties after the roll (DP-PT1)");
           } finally {
             await game.settings.set("core", "messageMode", mode);
             await builder.close();
@@ -369,6 +369,31 @@ export function registerContestStartBatch(quench) {
           assert.equal(message.system.flow.rolls[0].messageRef, card.id);
           assert.equal(message.system.flow.rolls[0].total, 11);
           assert.equal(holdOf(card), "sent");
+        });
+
+        it("Confirm on a held card also sends it, in one action (DP-PT2)", async function() {
+          needPlayers(this);
+          const message = await contest();
+          const card = await tc15Card({ flag: { messageId: message.id, side: "initiator", rollIndex: 0 }, rolledOnly: true });
+          assert.equal(holdOf(card), "held");
+          const context = preparePoolRollCardContext(card);
+          assert.equal(context.confirmLabel, game.i18n.localize("CORTEX.Chat.ConfirmAndSend"));
+          assert.isFalse(context.send, "no separate Send before the roll is confirmed");
+
+          const result = await confirmRollCard(card);
+          assert.isTrue(result?.ok, result?.code);
+          assert.equal(card.system.state, "resolved");
+          assert.equal(holdOf(card), "sent");
+          assert.equal(message.system.flow.rolls[0].messageRef, card.id);
+          assert.equal(message.system.flow.rolls[0].total, 11);
+        });
+
+        it("Confirm on a free card only confirms it (DP-PT2)", async () => {
+          const card = await tc15Card({ rolledOnly: true });
+          assert.equal(preparePoolRollCardContext(card).confirmLabel, game.i18n.localize("CORTEX.Chat.Confirm"));
+          assert.isUndefined(await confirmRollCard(card));
+          assert.equal(card.system.state, "resolved");
+          assert.equal(holdOf(card), "free");
         });
 
         it("a sent card offers neither Send nor the overflow choice, and refuses to step an effect die (the lock, S4a)", async function() {
