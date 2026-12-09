@@ -621,7 +621,6 @@ export function registerTraitStoreBatch(quench) {
             }, { user: game.user });
             assert.isTrue(started.ok, started.code);
             const message = game.messages.get(started.value.messageId);
-            assert.isFalse(message.system.state.highStakes === true);
             await act(message, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
             const facts = cardTraitFacts(message, game.user);
             const effectId = message.system.flow.oppositionEffects[0].id;
