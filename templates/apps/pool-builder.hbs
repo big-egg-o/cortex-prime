@@ -2,6 +2,7 @@
   <div class="cp-builder-target" data-target-key="{{ targetKey }}" role="note">
     <i class="fa-solid fa-scale-balanced" inert></i>
     <span>{{ destination.banner }}</span>
+    {{#if destination.stressedOut}}<span class="cp-stressed-out" role="alert">{{ destination.stressedOut.text }}</span>{{/if}}
     {{#if targeted}}<button type="button" class="ui-control icon" data-action="clearTarget"
       data-tooltip aria-label="{{ localize "CORTEX.Builder.ClearTarget" }}"><i class="fa-solid fa-xmark" inert></i></button>{{/if}}
   </div>

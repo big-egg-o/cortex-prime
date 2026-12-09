@@ -16,6 +16,24 @@ import { getGameConfig } from "../config/settings.mjs";
 
 const SYSTEM_ID = "cortex-prime";
 
+/** The card flag that lists the consequence keys given (card-traits' CONSEQUENCE_FLAG). */
+const CONSEQUENCE_KEYS_FLAG = "consequenceKeys";
+
+/**
+ * Whether a consequence was already applied to this test on the card's consequence dialog. Staying
+ * in, or taking stress instead, is then retired for everyone (ST-PT1): the failed test's harm, its
+ * d6 and the stay-in all answer the same failure. A contest's consequence dialog only gives the
+ * complications that don't take the loser out, so a contest keeps its stay-in.
+ * @param {ChatMessage} message
+ * @param {{record: object}} loaded
+ * @returns {boolean}
+ */
+function consequenceGiven(message, loaded) {
+  if ( loaded.record.type !== "test" ) return false;
+  const keys = message?.getFlag?.(SYSTEM_ID, CONSEQUENCE_KEYS_FLAG);
+  return Array.isArray(keys) && (keys.length > 0);
+}
+
 /** The end choices that a recorded stay-in fixes: they would change what the PP bought. */
 export const LOCKED_BY_STAY_IN = Object.freeze(["apply-heroic-steps", "choose-overflow", "use-against-loser"]);
 
@@ -164,18 +182,33 @@ function withStress(loaded, stayIn) {
 }
 
 /**
- * Whether the sender may pay for this side to stay in (P9): the bank route and every test answer are
- * the GM's; the pay route is the side's owner's or a GM's.
+ * Whether the sender may pay for this side to stay in (P9): the bank route is the GM's; the pay
+ * route is the side's owner's or a GM's. A test's answers are the GM's, except that the owner of a
+ * character who takes stress instead may choose it with the default answers: every opposition
+ * effect die, no take-out from the setter's overflow (ST-PT1; p. 39).
  * @param {User} user
  * @param {object} loaded
- * @param {{side: string, routes: {route: string}[]}} stayIn
+ * @param {{side: string, routes: {route: string}[], stress?: boolean}} stayIn
+ * @param {object} [answers] - a test's answers
  * @returns {string|null} a refusal code, or null
  */
-function stayInRefusal(user, loaded, stayIn) {
+function stayInRefusal(user, loaded, stayIn, answers) {
   if ( user.isGM ) return null;
-  if ( (loaded.record.type === "test") || (stayIn.routes[0].route === "bank") ) return "PP_GM_ONLY";
+  if ( stayIn.routes[0].route === "bank" ) return "PP_GM_ONLY";
+  if ( loaded.record.type === "test" ) {
+    if ( !stayIn.stress || (answers && !ownerAnswers(answers)) ) return "PP_GM_ONLY";
+  }
   const actor = sideActor(loaded.system.sides.find(side => side.key === stayIn.side));
   return actor?.testUserPermission(user, "OWNER") ? null : "PP_NOT_OWNER";
+}
+
+/**
+ * @param {object} answers - a test's stay-in answers
+ * @returns {boolean} whether they are the defaults an owner may send: no overflow take-out, no
+ *   dice picked, no size given
+ */
+function ownerAnswers(answers) {
+  return (answers.overflowApplies !== true) && (answers.usedAgainst === undefined) && (answers.gmSize === undefined);
 }
 
 /**
@@ -191,10 +224,11 @@ function stayInRefusal(user, loaded, stayIn) {
 export async function handleStayIn(message, loaded, request, user) {
   if ( request.revision !== loaded.record.revision ) return { ok: false, code: "STALE_REVISION" };
   if ( contestPpRecord(message).stayIn ) return { ok: false, code: "PP_ALREADY_SETTLED" };
+  if ( consequenceGiven(message, loaded) ) return { ok: false, code: "PP_CONSEQUENCE_GIVEN" };
   const answers = (loaded.record.type === "test") ? (request.payload ?? {}) : undefined;
   const stayIn = stayInFor(loaded, answers);
   if ( !stayIn.ok ) return stayIn;
-  const refusal = stayInRefusal(user, loaded, stayIn.value);
+  const refusal = stayInRefusal(user, loaded, stayIn.value, answers);
   if ( refusal ) return { ok: false, code: refusal };
   const route = stayIn.value.routes[0];
   const written = await writeChanges(route.changes, loaded.system.sides, message.id);
@@ -256,7 +290,7 @@ export function prepareContestPp(message, loaded, sideLabel, user = game.user) {
   }) : null;
 
   let offer = null;
-  if ( !done.stayIn && !record.state.closed ) {
+  if ( !done.stayIn && !record.state.closed && !consequenceGiven(message, loaded) ) {
     if ( record.type === "contest" ) {
       const stayIn = stayInFor(loaded);
       if ( stayIn.ok && !stayInRefusal(user, loaded, stayIn.value) ) {
@@ -268,16 +302,29 @@ export function prepareContestPp(message, loaded, sideLabel, user = game.user) {
       }
       else if ( stayIn.code === "PP_PICK_FIRST" ) offer = { waiting: game.i18n.localize("CORTEX.PlotPoints.Errors.PP_PICK_FIRST") };
     }
-    else if ( user.isGM && (record.state.highStakes === true) && (record.state.success === false) && testResult(record.state).ok ) {
+    else if ( (record.state.highStakes === true) && (record.state.success === false) && testResult(record.state).ok ) {
       const effects = (system.flow.oppositionEffects ?? []).map(({ id, size }) => ({ id, size }));
       const stress = withStress(loaded, { side: "roller", routes: [] }).stress;
-      offer = {
-        side: sideLabel("roller"), text: null, short: stress ? null : shortHint("roller", system.sides), stress,
-        test: {
-          effects, sizes: [4, 6, 8, 10, 12].map(size => ({ size, selected: size === 6 })),
-          overflow: system.flow.oppositionTakeOut === true
-        }
-      };
+      // The roller's owner may take stress instead for their own character, with every opposition
+      // effect die (ST-PT1); the answers that rule otherwise stay the GM's.
+      const owner = !user.isGM && stress && (effects.length > 0)
+        && (sideActor(system.sides.find(side => side.key === "roller"))?.testUserPermission(user, "OWNER") === true);
+      if ( user.isGM ) {
+        offer = {
+          side: sideLabel("roller"), text: null, short: stress ? null : shortHint("roller", system.sides), stress,
+          test: {
+            effects, sizes: [4, 6, 8, 10, 12].map(size => ({ size, selected: size === 6 })),
+            overflow: system.flow.oppositionTakeOut === true
+          }
+        };
+      }
+      else if ( owner ) {
+        const largest = effects.reduce((a, e) => (e.size > a.size ? e : a));
+        offer = {
+          side: sideLabel("roller"), short: null, stress, test: null,
+          text: complicationText([{ effectId: largest.id, size: largest.size }], true)
+        };
+      }
     }
   }
   if ( !giveIn && !stayed && !offer ) return null;

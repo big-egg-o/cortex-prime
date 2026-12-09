@@ -150,6 +150,23 @@ export function harmStatus(config, system) {
 }
 
 /**
+ * Whether a roll for this character is held back because it is stressed out of the scene (Stress,
+ * MOD, p. 40; ST-PT2). Only a PC is held back. A GM may roll anyway, since the GM decides when the
+ * character returns in a new scene.
+ * @param {import("./types.mjs").GameConfig} config
+ * @param {string|null} actorType - the roller's actor type, or null when there is none
+ * @param {object|null} system - the roller's system data
+ * @param {boolean} isGM - whether the user rolling is a GM
+ * @returns {"blocked"|"override"|null} blocked for a player, override for a GM, null when the
+ *   character isn't stressed out
+ */
+export function stressedOutRoll(config, actorType, system, isGM) {
+  if ( (actorType !== "pc") || !system ) return null;
+  if ( !harmStatus(config, system).stressedOut ) return null;
+  return isGM ? "override" : "blocked";
+}
+
+/**
  * Partial actor update for stress taken from an effect die (Handbook pp. 39–41), for a PC or a GMC
  * (RQ-075 A). The type is a definition id in a fixed set or an entry id in an open set. A
  * stressed-out character already counts as d12 for more stress (p. 40), so without trauma nothing

@@ -3,7 +3,7 @@ import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import { DEFAULT_MOB_SET, actorLayout } from "../../module/rules/actor-layout.mjs";
 import {
-  endStressedOutChanges, gmcThreat, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
+  endStressedOutChanges, gmcThreat, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressedOutRoll, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -97,6 +97,19 @@ describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
     expect(result.value.traits[trauma.id].entries[0]).toMatchObject({ defId: trauma.traits[0].id, dice: [6] });
     const after = apply(start, result.value.traits);
     expect(harmStatus(config, after)).toEqual({ stressedOut: true, outOfGame: false });
+  });
+
+  it("ST-PT2: a stressed-out PC's roll is blocked for a player, and a GM may roll anyway", () => {
+    const { config, stress, typeId, makeId, system } = harm();
+    const start = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12] }] } });
+    const out = apply(start, takeStressChanges(config, start, { setId: stress.id, typeId, incoming: 6 }, makeId).value.traits);
+    expect(stressedOutRoll(config, "pc", out, false)).toBe("blocked");
+    expect(stressedOutRoll(config, "pc", out, true)).toBe("override");
+    expect(stressedOutRoll(config, "pc", start, false)).toBeNull();
+    expect(stressedOutRoll(config, "gmc", out, false)).toBeNull();
+    expect(stressedOutRoll(config, null, null, false)).toBeNull();
+    const back = apply(out, endStressedOutChanges(config, out).value);
+    expect(stressedOutRoll(config, "pc", back, false)).toBeNull();
   });
 
   it("existing trauma steps up, and past d12 takes the character out of the game", () => {
