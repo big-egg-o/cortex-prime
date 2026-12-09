@@ -13,7 +13,14 @@
  * @type {readonly string[]}
  */
 export const MOD_IDS = Object.freeze(["ratingDistinctions", "startingPlotPoints", "staticDifficulty", "statementsAsDistinctionAlternates", "roles", "specialties",
-  "skillSpecialtySplit", "highlightTraits", "stress", "trauma", "doomPool", "pushingStress"]);
+  "skillSpecialtySplit", "highlightTraits", "stress", "trauma", "doomPool", "pushingStress", "sessionRecords", "growth", "milestones"]);
+
+/**
+ * The growth mods (Handbook pp. 82-85): Session Records, Growth and Milestones. For now they only
+ * offer the step that turns a character's asset into a signature asset (RQ-077 A); what each one
+ * charges for it is tracked by hand.
+ */
+export const GROWTH_MODS = Object.freeze(["sessionRecords", "growth", "milestones"]);
 
 /** @returns {boolean} whether value is an object that isn't an array */
 function isPlainObject(value) {
@@ -39,6 +46,15 @@ export function checkMods(mods, report) {
     else if ( !isPlainObject(entry) ) report("INVALID_GAME_CONFIG", path);
     else if ( typeof entry.enabled !== "boolean" ) report("INVALID_GAME_CONFIG", `${path}.enabled`);
   }
+}
+
+/**
+ * Whether any growth mod is on (GROWTH_MODS).
+ * @param {{mods?: object}|undefined|null} config
+ * @returns {boolean}
+ */
+export function growthModOn(config) {
+  return GROWTH_MODS.some(id => modEnabled(config, id));
 }
 
 /**

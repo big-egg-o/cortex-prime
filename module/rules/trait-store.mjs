@@ -72,7 +72,8 @@ export const TRAIT_STORE_ACTIONS = Object.freeze({
   loseSignatureAsset: "owner",
   recoverSignatureAsset: "owner",
   createRelationship: "owner",
-  borrowSignatureAsset: "owner"
+  borrowSignatureAsset: "owner",
+  makeSignatureAsset: "gm"
 });
 
 /** The actions whose character is named by `payload.actorKey`. */
@@ -268,7 +269,7 @@ function changed(traits, ppLines = [], removedIds = []) {
  * @returns {import("./types.mjs").EngineResult<{traits: object[], ppLines: object[], removedIds: string[],
  *   sceneBoosts?: object[], note?: {traitId: string, text: string}}>}
  */
-function applyAction(action, payload, store, actors, roll, card, sender) {
+function applyAction(action, payload, store, actors, roll, card, sender, growth) {
   const { traits } = store;
   const find = () => traits.find(t => t.id === payload.traitId);
   const replace = trait => traits.map(t => (t.id === trait.id ? trait : t));
@@ -374,6 +375,8 @@ function applyAction(action, payload, store, actors, roll, card, sender) {
     }
     case "borrowSignatureAsset":
       return borrowSignatureAsset(payload, traits, actors);
+    case "makeSignatureAsset":
+      return makeSignatureAsset(payload, traits, actors, growth);
     case "activateHitches":
       return activateHitches(payload, traits, roll);
     case "useOpportunities":
@@ -423,6 +426,38 @@ function activateHitches(payload, traits, roll) {
     traits: next, ppLines: hitched.value.ppLines, removedIds, changes: hitched.value.changes, takenOut: hitched.value.takenOut,
     roll: { rolled: hitched.value.rolled, hitchesDone: payload.finish, pending: !roll.settled, pushedSteps, pushedStress },
     ...(hitched.value.doom ? { doom: hitched.value.doom } : {})
+  });
+}
+
+/**
+ * Turns a character's asset into a signature asset (RQ-077 A: an asset lasts past the session only
+ * this way, and only through a growth mod: Session Records p. 82, Growth p. 83, Milestones
+ * pp. 84-85, all MOD). The asset leaves the store, and an entry with its name and the die the GM
+ * chose joins the holder's signature-asset set. The mods rate and price the new signature asset
+ * differently, so the die is the GM's choice and its cost is kept by hand.
+ *
+ * Check order: GROWTH_MOD_OFF; TRAIT_NOT_FOUND; NOT_A_CHARACTER_ASSET (a complication, or an asset
+ * no character holds); the holder's set (ACTOR_NOT_FOUND, SET_NOT_MARKED); INVALID_INPUT (the new
+ * entry's id); INVALID_DIE_SIZE; DUPLICATE_TRAIT_ID.
+ * @param {{traitId: string, setId: string, id: string, size: number}} payload
+ * @returns {import("./types.mjs").EngineResult<{traits: object[], ppLines: [], removedIds: string[],
+ *   actorEntries: ActorEntryChange[]}>}
+ */
+function makeSignatureAsset(payload, traits, actors, growth) {
+  if ( growth !== true ) return fail("GROWTH_MOD_OFF");
+  const trait = traits.find(t => t.id === payload.traitId);
+  if ( !trait ) return fail("TRAIT_NOT_FOUND");
+  const actorKey = holderKey(trait.holder);
+  if ( (trait.kind !== "asset") || !actorKey ) return fail("NOT_A_CHARACTER_ASSET");
+  const set = markedSet(actors[actorKey], payload.setId, "signatureAssets");
+  if ( !set.ok ) return set;
+  if ( (typeof payload.id !== "string") || !ID_PATTERN.test(payload.id) ) return fail("INVALID_INPUT");
+  if ( !DIE_SIZES.includes(payload.size) ) return fail("INVALID_DIE_SIZE");
+  if ( set.value.entries.some(e => e.id === payload.id) ) return fail("DUPLICATE_TRAIT_ID");
+  const entry = { id: payload.id, defId: null, name: trait.name, dice: [payload.size], sfx: [] };
+  return ok({
+    traits: traits.filter(t => t.id !== trait.id), ppLines: [], removedIds: [trait.id],
+    actorEntries: [{ actorKey, setId: payload.setId, entryId: payload.id, entry }]
   });
 }
 
@@ -651,7 +686,8 @@ function payment(lines, actorKey, actors, sender) {
  * plot point lines to add to it while they wait for its settlement (`pendingLines`), and whether
  * the hitch choice is finished. `changes` and `takenOut` are the engine's.
  * @param {{sender: {userId: string, isGM: boolean}, request: unknown, store: unknown,
- *   actors?: Object<string, StoreActorFacts>, roll?: RollFacts|null, card?: CardFacts|null}} input
+ *   actors?: Object<string, StoreActorFacts>, roll?: RollFacts|null, card?: CardFacts|null,
+ *   growth?: boolean}} input - `growth`: whether a growth mod is on (growthModOn)
  * @returns {import("./types.mjs").EngineResult<{store: TraitStore, payment: StorePayment|null, removedIds: string[],
  *   replayed: boolean, warnings: string[], changes: object[], takenOut: string[],
  *   roll: {rolled: object[], pendingLines: object[], hitchesDone?: boolean, pushedSteps?: number,
@@ -662,7 +698,7 @@ function payment(lines, actorKey, actors, sender) {
  *   `actorEntries` the entries of actors' marked sets to write (ADR-058); `stressHits` the stress a
  *   consequence gives instead of complications, for the handler to apply (RQ-070)
  */
-export function dispatchTraitStoreRequest({ sender, request, store, actors = {}, roll = null, card = null } = {}) {
+export function dispatchTraitStoreRequest({ sender, request, store, actors = {}, roll = null, card = null, growth = false } = {}) {
   const checkedStore = checkTraitStore(store);
   if ( !checkedStore.ok ) return checkedStore;
   const current = checkedStore.value;
@@ -705,7 +741,7 @@ export function dispatchTraitStoreRequest({ sender, request, store, actors = {},
   }
   if ( request.revision !== current.revision ) return fail("STALE_REVISION");
 
-  const applied = applyAction(request.action, request.payload, current, actors, roll, card, sender);
+  const applied = applyAction(request.action, request.payload, current, actors, roll, card, sender, growth);
   if ( !applied.ok ) return applied;
   const pending = applied.value.roll?.pending === true;
   const payer = (request.action === "activateHitches") ? roll.payerKey : actorKey;

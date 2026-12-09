@@ -9,13 +9,14 @@
 
 import { previewEnd, trackerGroups } from "../rules/trait-store.mjs";
 import { getGameConfig, writeCompleteBatch } from "../config/world-settings.mjs";
-import { modEnabled } from "../rules/mods.mjs";
+import { growthModOn, modEnabled } from "../rules/mods.mjs";
 import { restStressChanges } from "../rules/stress.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 import { holdsPlotPoints } from "../plot-points/accounts.mjs";
 import {
-  getTraitStore, notifyTraitStoreResult, relationshipActorFacts, sendTraitStoreRequest
+  getTraitStore, markedFactsOf, notifyTraitStoreResult, relationshipActorFacts, sendTraitStoreRequest
 } from "../assets/trait-store.mjs";
+import { traitSetById } from "../rules/game-config.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const APP_ID = "cortex-prime-trait-tracker";
@@ -43,8 +44,22 @@ function dieLabel(trait) {
   return trait.beyondD12 ? "d12+" : `d${trait.dice[0]}`;
 }
 
+/**
+ * The signature-asset sets of the character holding an asset, for the "make it a signature asset"
+ * step (RQ-077 A); empty for a complication, an asset no character holds, or a character whose
+ * layout has no signature-asset set.
+ * @returns {{id: string, name: string}[]}
+ */
+function signatureSetsFor(trait, config) {
+  if ( (trait.kind !== "asset") || (trait.holder.kind !== "actor") ) return [];
+  const actor = fromUuidSync(trait.holder.actorId);
+  if ( !(actor instanceof Actor) ) return [];
+  return Object.entries(markedFactsOf(actor, config)).filter(([, set]) => set.mark === "signatureAssets")
+    .map(([id]) => ({ id, name: traitSetById(config, id)?.name ?? id }));
+}
+
 /** @returns {object} a trait as the template shows it */
-function traitView(trait) {
+function traitView(trait, { growth = false, config = null } = {}) {
   const i18n = game.i18n;
   const badges = [];
   if ( trait.duration === "session" ) badges.push(i18n.localize("CORTEX.Assets.Badges.Session"));
@@ -54,7 +69,8 @@ function traitView(trait) {
     id: trait.id, name: trait.name, die: dieLabel(trait), note: trait.note, badges,
     kind: i18n.localize(`CORTEX.Assets.Kinds.${trait.kind}`),
     origin: i18n.localize(`CORTEX.Assets.Origins.${trait.origin}`),
-    complication: trait.kind === "complication"
+    complication: trait.kind === "complication",
+    canMakeSignature: growth && (signatureSetsFor(trait, config).length > 0)
   };
 }
 
@@ -96,6 +112,7 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
       remove: (_e, t) => TraitTrackerApp.#remove(t.dataset.traitId),
       editNote: (_e, t) => TraitTrackerApp.#editNote(t.dataset.traitId),
       assign: (_e, t) => TraitTrackerApp.#assign(t.dataset.traitId),
+      makeSignature: (_e, t) => TraitTrackerApp.makeSignatureAsset(t.dataset.traitId),
       addComplication: () => TraitTrackerApp.#add("complication"),
       addAsset: () => TraitTrackerApp.#add("asset"),
       restfulScene: TraitTrackerApp.#restfulScene,
@@ -119,8 +136,11 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
       { title: i18n.localize("CORTEX.Assets.Scene"), traits: g.scene },
       { title: i18n.localize("CORTEX.Assets.Unassigned"), traits: g.unassigned },
       { title: i18n.localize("CORTEX.Assets.Orphaned"), traits: g.orphaned }
-    ].filter(s => s.traits.length).map(s => ({ title: s.title, traits: s.traits.map(traitView) }));
-    return Object.assign(context, { sections, canRest: game.user.isGM && modEnabled(getGameConfig(), "stress") });
+    ].filter(s => s.traits.length);
+    const config = getGameConfig();
+    const viewOptions = { growth: growthModOn(config), config };
+    for ( const section of sections ) section.traits = section.traits.map(t => traitView(t, viewOptions));
+    return Object.assign(context, { sections, canRest: game.user.isGM && modEnabled(config, "stress") });
   }
 
   /** Sends one action and shows a refusal. */
@@ -261,6 +281,46 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
     const title = period === "scene" ? "CORTEX.Assets.EndScene" : "CORTEX.Assets.EndSession";
     const yes = await DialogV2.confirm({ window: { title }, content });
     if ( yes ) await TraitTrackerApp.#send(period === "scene" ? "endScene" : "endSession", {});
+  }
+
+  /**
+   * Turns a character's asset into a signature asset (RQ-077 A), with a growth mod on. The GM picks
+   * the die, and the set when the character has several signature-asset sets: the growth mods rate
+   * and price the new trait differently, and what it costs is kept by hand. Public, so Quench uses
+   * the click's path; `choice` skips the dialog.
+   * @param {string} traitId
+   * @param {{setId: string, size: number}} [choice]
+   * @returns {Promise<boolean>} whether it was made
+   */
+  static async makeSignatureAsset(traitId, choice) {
+    const trait = TraitTrackerApp.#trait(traitId);
+    if ( !trait ) return notifyTraitStoreResult({ ok: false, code: "TRAIT_NOT_FOUND" });
+    const sets = signatureSetsFor(trait, getGameConfig());
+    if ( !sets.length ) return notifyTraitStoreResult({ ok: false, code: "NO_SIGNATURE_ASSET_SET" });
+    if ( !choice ) {
+      const i18n = game.i18n;
+      const esc = foundry.utils.escapeHTML;
+      const setField = sets.length > 1
+        ? `<div class="form-group"><label>${esc(i18n.localize("CORTEX.Assets.MakeSignature.Set"))}</label>
+          <div class="form-fields"><select name="setId">${sets.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select></div></div>`
+        : `<input type="hidden" name="setId" value="${esc(sets[0].id)}">`;
+      const dieOptions = [`<option value="">${esc(i18n.localize("CORTEX.Assets.MakeSignature.ChooseDie"))}</option>`,
+        ...DIE_SIZES.map(s => `<option value="${s}">d${s}</option>`)].join("");
+      const data = await DialogV2.input({
+        window: { title: "CORTEX.Assets.MakeSignature.Title" },
+        content: `<p>${esc(i18n.format("CORTEX.Assets.MakeSignature.Intro", { name: trait.name }))}</p>
+          <p class="hint">${esc(i18n.localize("CORTEX.Assets.MakeSignature.Hint"))}</p>${setField}
+          <div class="form-group"><label>${esc(i18n.localize("CORTEX.Assets.Die"))}</label>
+          <div class="form-fields"><select name="size">${dieOptions}</select></div></div>`,
+        ok: { label: "CORTEX.Assets.MakeSignature.Make" }
+      });
+      if ( !data ) return false;
+      if ( !data.size ) return notifyTraitStoreResult({ ok: false, code: "SIGNATURE_DIE_REQUIRED" });
+      choice = { setId: data.setId, size: Number(data.size) };
+    }
+    return TraitTrackerApp.#send("makeSignatureAsset", {
+      traitId, setId: choice.setId, size: choice.size, id: foundry.utils.randomID()
+    });
   }
 
   /** Renders the open window again after the store changed. */

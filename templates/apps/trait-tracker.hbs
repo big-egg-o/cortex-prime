@@ -18,6 +18,7 @@
           <span class="cp-tracker-meta">{{ this.kind }} · {{ this.origin }}{{#each this.badges}} · {{ this }}{{/each}}</span>
           <button type="button" class="icon fa-solid fa-minus" data-action="stepDown" data-trait-id="{{ this.id }}" data-tooltip="{{ localize "CORTEX.Assets.StepDown" }}" aria-label="{{ localize "CORTEX.Assets.StepDown" }}"></button>
           <button type="button" class="icon fa-solid fa-plus" data-action="stepUp" data-trait-id="{{ this.id }}" data-tooltip="{{ localize "CORTEX.Assets.StepUp" }}" aria-label="{{ localize "CORTEX.Assets.StepUp" }}"></button>
+          {{#if this.canMakeSignature}}<button type="button" class="icon fa-solid fa-star" data-action="makeSignature" data-trait-id="{{ this.id }}" data-tooltip="{{ localize "CORTEX.Assets.MakeSignature.Title" }}" aria-label="{{ localize "CORTEX.Assets.MakeSignature.Title" }}"></button>{{/if}}
           <button type="button" class="icon fa-solid fa-user-tag" data-action="assign" data-trait-id="{{ this.id }}" data-tooltip="{{ localize "CORTEX.Assets.Assign" }}" aria-label="{{ localize "CORTEX.Assets.Assign" }}"></button>
           <button type="button" class="icon fa-solid fa-note-sticky" data-action="editNote" data-trait-id="{{ this.id }}" data-tooltip="{{ localize "CORTEX.Assets.Note" }}" aria-label="{{ localize "CORTEX.Assets.Note" }}"></button>
           <button type="button" class="icon fa-solid fa-trash" data-action="remove" data-trait-id="{{ this.id }}" data-tooltip="{{ localize "CORTEX.Assets.Remove" }}" aria-label="{{ localize "CORTEX.Assets.Remove" }}"></button>

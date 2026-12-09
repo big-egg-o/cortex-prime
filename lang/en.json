@@ -595,7 +595,10 @@
         "doomPool": "Doom Pool: the GM's pool of dice (Handbook p. 32)",
         "highlightTraits": "Highlighting Other Traits (Handbook p. 50)",
         "skillSpecialtySplit": "Skill and Specialty Split: a specialty replaces its skill's dice (Handbook p. 59)",
-        "pushingStress": "Pushing Stress: push your own stress into your pool for 1 PP (requires Stress, Handbook p. 40)"
+        "pushingStress": "Pushing Stress: push your own stress into your pool for 1 PP (requires Stress, Handbook p. 40)",
+        "sessionRecords": "Session Records: an asset can become a signature asset (Handbook p. 82; sessions are tracked by hand)",
+        "growth": "Growth: an asset can become a signature asset (Handbook p. 83; the growth pool and test are run by hand)",
+        "milestones": "Milestones: an asset can become a signature asset (Handbook pp. 84–85; XP is tracked by hand)"
       },
       "Alternates": {
         "Setup": "The PC sheet hides distinctions. Turn on Trait statements for another set in the PC layout.",
@@ -869,6 +872,14 @@
     },
     "Assets": {
       "Tracker": "Assets & Complications",
+      "MakeSignature": {
+        "Title": "Make it a signature asset",
+        "Intro": "{name} leaves the tracker and stays on the character's sheet as a signature asset.",
+        "Hint": "Your growth mod sets the cost and the die. Spend the sessions, XP or growth test by hand first.",
+        "Set": "Signature asset set",
+        "ChooseDie": "Choose a die",
+        "Make": "Make signature asset"
+      },
       "Store": "Assets and complications",
       "Scene": "This scene",
       "Unassigned": "Not assigned yet",
@@ -982,6 +993,9 @@
         "NOT_A_CLUE_ASSET": "Only a clue asset can be handed over.",
         "SAME_HOLDER": "That character already holds it.",
         "SET_NOT_MARKED": "That trait set isn't marked for this in the game configuration.",
+        "GROWTH_MOD_OFF": "Turn on Session Records, Growth or Milestones in the game configuration first.",
+        "NO_SIGNATURE_ASSET_SET": "This character has no trait set marked for signature assets.",
+        "SIGNATURE_DIE_REQUIRED": "Choose the signature asset's die.",
         "SIGNATURE_ASSET_NOT_LOST": "That signature asset isn't lost.",
         "SIGNATURE_ASSET_STEP_BELOW_D4": "A signature asset can't step below d4; mark it out of action instead.",
         "RELATIONSHIP_NAME_REQUIRED": "Say who the relationship is with.",
