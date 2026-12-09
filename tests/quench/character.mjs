@@ -194,6 +194,48 @@ export function registerCharacterBatch(quench) {
         });
       });
 
+      describe("a new PC's starting traits", () => {
+        /** @returns {Promise<Actor>} a flagged PC */
+        function createPc(system = {}) {
+          return Actor.implementation.create({
+            name: "[Quench] new PC", type: "pc", system, flags: { [FLAG_SCOPE]: { [FLAG_KEY]: true } }
+          });
+        }
+
+        it("stores each fixed set's traits at the set's starting rating", async () => {
+          const pc = await createPc();
+          const config = defaultGameConfig();
+          for ( const setId of [ATTRIBUTES, SKILLS] ) {
+            const set = config.traitSets.find(s => s.id === setId);
+            const entries = pc.system.toObject().traits[setId].entries;
+            assert.deepEqual(entries.map(e => e.defId), set.traits.map(d => d.id), `${set.name}: one entry per definition`);
+            assert.isTrue(entries.every(e => e.dice.length === 1 && e.dice[0] === set.startingRating));
+          }
+          assert.notProperty(pc.system.toObject().traits, DISTINCTIONS, "an open set starts empty");
+        });
+
+        it("leaves a set without a starting rating to its fallback", async () => {
+          const config = defaultGameConfig();
+          config.traitSets.find(s => s.id === SKILLS).startingRating = null;
+          await game.settings.set("cortex-prime", GAME_CONFIG_SETTING, config);
+          try {
+            const pc = await createPc();
+            assert.notProperty(pc.system.toObject().traits, SKILLS);
+            assert.property(pc.system.toObject().traits, ATTRIBUTES);
+          } finally {
+            await game.settings.set("cortex-prime", GAME_CONFIG_SETTING, defaultGameConfig());
+          }
+        });
+
+        it("keeps the sets the creation data brings", async () => {
+          const entry = { id: newId(), defId: FIGHT, name: "Fight", dice: [10], sfx: [] };
+          const pc = await createPc({ traits: { [SKILLS]: { entries: [entry] } } });
+          const skills = pc.system.toObject().traits[SKILLS].entries;
+          assert.lengthOf(skills, 1);
+          assert.deepEqual(skills[0].dice, [10]);
+        });
+      });
+
       describe("persistence", () => {
         it("keeps two trait sets, several entries and free traits through a save", async () => {
           const { system } = sampleSystem();

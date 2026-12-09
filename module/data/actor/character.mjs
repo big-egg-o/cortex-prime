@@ -34,6 +34,7 @@ import { ratingField } from "../fields/rating-field.mjs";
 import { checkMigrations, defineMigrations, migrateSourceInPlace } from "../migration-runner.mjs";
 import StrictBooleanField from "../fields/strict-boolean-field.mjs";
 import { getGameConfig } from "../../config/settings.mjs";
+import { startingFixedTraits } from "../../rules/actor-layout.mjs";
 import { SHUT_DOWN_REASONS } from "../../rules/statements.mjs";
 import { checkCharacterUpdate, diffCharacterTraits, validateEntryFields, validateRating } from "../../rules/traits.mjs";
 
@@ -246,6 +247,27 @@ export class PlayerCharacterData extends CharacterData {
       ...super.defineSchema(),
       plotPoints: new NumberField({ required: true, nullable: false, integer: true, min: 0, initial: 0 })
     };
+  }
+
+  /**
+   * A new PC stores its fixed sets' traits at each set's starting rating (startingFixedTraits),
+   * so they count as ordinary ratings from the start instead of as the fallback die. A game
+   * configuration that can't be read adds nothing.
+   * @override
+   */
+  async _preCreate(data, options, user) {
+    const allowed = await super._preCreate(data, options, user);
+    if ( allowed === false ) return false;
+    let config;
+    try {
+      config = getGameConfig();
+    } catch( err ) {
+      console.error(err);
+      return;
+    }
+    const added = startingFixedTraits(this.toObject(), config, () => foundry.utils.randomID());
+    if ( !Object.keys(added).length ) return;
+    this.parent.updateSource({ system: { traits: added } });
   }
 }
 
