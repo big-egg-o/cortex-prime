@@ -45,6 +45,7 @@ import {
 } from "./assets.mjs";
 import { changeBalance } from "./plot-points.mjs";
 import { fail, ok } from "./result.mjs";
+import { DIE_SIZES } from "./types.mjs";
 
 /**
  * The store's actions and who may send each: "gm" for the tracker, "owner" for a character's owner
@@ -153,8 +154,9 @@ const ID_PATTERN = /^[a-zA-Z0-9]{16}$/;
  */
 
 /**
- * A change to an entry of an actor's marked set: the whole new entry, or null to remove it.
- * @typedef {{actorKey: string, setId: string, entryId: string, entry: MarkedEntry|null}} ActorEntryChange
+ * A change to an entry of an actor's marked set: the whole new entry, or null to remove it. A null
+ * set names a free trait, as when a mob or boss loses a die to stress (RQ-075).
+ * @typedef {{actorKey: string, setId: string|null, entryId: string, entry: MarkedEntry|null}} ActorEntryChange
  */
 
 /**
@@ -862,14 +864,19 @@ export function usedD4ComplicationIds(pool, rollerKey) {
   return [...new Set(ids)];
 }
 
+/** The cause of a successful test's consequence for the setter, and the prefix of its keys. */
+export const SUCCESS_CAUSE = "successfulTest";
+
 /**
  * The complications a test or contest card gives as its consequence (rules 21 to 23), each keyed by
  * its cause and effect die so the card can record which were given: a lost contest's through contestComplications (required); a test's stay-in complications
  * (required); a failed test with no stay-in, the GM's optional d6 (rule 21). A stay-in after a
  * failed test replaces the d6: the card offers one consequence for one failure, and the GM adds
- * anything more in the tracker.
+ * anything more in the tracker. A successful test against a character who can take stress offers,
+ * for each of its effect dice (`against`), stress or a complication of that size for the setter
+ * (p. 18; RQ-075 A), at the GM's choice; an effect die that already made an asset isn't passed.
  * @param {{type: "contest", consequence: import("./types.mjs").Consequence, stayedIn: boolean}
- *   | {type: "test", success: boolean, stayIn: {size: number}[]|null}} input
+ *   | {type: "test", success: boolean, stayIn: {size: number}[]|null, against?: {id: string, size: number}[]}} input
  * @returns {import("./types.mjs").EngineResult<{key: string, size: number, cause: string, required: boolean}[]>}
  */
 export function consequenceComplications(input) {
@@ -882,7 +889,10 @@ export function consequenceComplications(input) {
   }
   else if ( input.type === "test" ) {
     if ( typeof input.success !== "boolean" ) return fail("INVALID_INPUT");
-    if ( input.success ) list = [];
+    if ( input.success ) {
+      list = (Array.isArray(input.against) ? input.against : []).filter(e => isPlainObject(e) && DIE_SIZES.includes(e.size))
+        .map(e => ({ key: `${SUCCESS_CAUSE}:${e.id}`, size: e.size, cause: SUCCESS_CAUSE, required: false }));
+    }
     else if ( Array.isArray(input.stayIn) ) {
       list = input.stayIn.map((c, i) => ({ key: `stayIn:${c.effectId ?? i}`, size: c.size, cause: "stayIn", required: true }));
     }

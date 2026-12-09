@@ -10,13 +10,14 @@
  */
 
 import { contestConsequence, expectedRoll, testResult } from "../rules/index.mjs";
-import { consequenceComplications, effectAssetDice } from "../rules/trait-store.mjs";
+import { SUCCESS_CAUSE, consequenceComplications, effectAssetDice } from "../rules/trait-store.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 import { contestRecordOf, sideActor } from "../contest/records.mjs";
 import { bankSides, contestPpRecord } from "../plot-points/contest-pp.mjs";
 import { actorFromKey, getTraitStore, notifyTraitStoreResult, sendTraitStoreRequest } from "./trait-store.mjs";
 import { getGameConfig } from "../config/settings.mjs";
 import { stressTypes } from "../rules/stress.mjs";
+import { notifyStressOutcome } from "../apps/stress-notices.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const SYSTEM_ID = "cortex-prime";
@@ -76,14 +77,23 @@ export function cardTraitFacts(message, user) {
   if ( record.type === "test" ) {
     const tested = testResult(state);
     if ( !tested.ok ) return facts;
+    const success = tested.value.success;
+    // A successful test against a character who can take stress: each effect die gives the setter
+    // stress or a complication, or makes an asset, but not both (p. 18; RQ-075 A).
+    const setterKey = actorKey("setter");
+    const against = (success && setterKey && takesStress(setterKey)) ? tested.value.effects : [];
+    const usedAgainst = new Set(facts.appliedKeys.filter(key => key.startsWith(`${SUCCESS_CAUSE}:`))
+      .map(key => key.slice(SUCCESS_CAUSE.length + 1)));
     const offered = consequenceComplications({
-      type: "test", success: tested.value.success, stayIn: stayIn ? (stayIn.complications ?? []) : null
+      type: "test", success, stayIn: stayIn ? (stayIn.complications ?? []) : null,
+      against: against.filter(e => !facts.assetsMade.includes(e.id))
     });
     facts.offered = offered.ok ? offered.value : [];
-    facts.holderKey = actorKey("roller");
-    facts.loserIsBank = bankSides(sides).includes("roller");
-    facts.assetEffects = effectAssetDice({ type: "test", success: tested.value.success, effects: tested.value.effects });
-    facts.assetHolderKey = facts.holderKey;
+    facts.holderKey = against.length ? setterKey : actorKey("roller");
+    facts.loserIsBank = bankSides(sides).includes(against.length ? "setter" : "roller");
+    facts.assetEffects = effectAssetDice({ type: "test", success, effects: tested.value.effects })
+      .filter(e => !usedAgainst.has(e.id));
+    facts.assetHolderKey = actorKey("roller");
     return facts;
   }
   const stored = system.flow.usedAgainstLoser ?? null;
@@ -101,6 +111,16 @@ export function cardTraitFacts(message, user) {
   facts.assetEffects = effectAssetDice({ type: "contest", consequence: c, usedAgainstLoser: stored });
   facts.assetHolderKey = actorKey(c.winner);
   return facts;
+}
+
+/**
+ * Whether a side's character takes stress now: Stress is on and it has a stress type (RQ-075 A).
+ * @param {string} key - the actor key
+ * @returns {boolean}
+ */
+function takesStress(key) {
+  const actor = actorFromKey(key);
+  return ["pc", "gmc"].includes(actor?.type) && (stressTypes(getGameConfig(), actor.system.toObject()).length > 0);
 }
 
 /**
@@ -183,14 +203,14 @@ export async function openConsequenceDialog(message) {
   // Stress (MOD, p. 39; RQ-070 reading C): the GM may give any harm as stress instead, and a
   // would-be take-out (a stay-in) offers stress first.
   const holder = facts.holderKey ? actorFromKey(facts.holderKey) : null;
-  const stress = (holder?.type === "pc") ? stressTypes(getGameConfig(), holder.system.toObject()) : [];
+  const stress = ["pc", "gmc"].includes(holder?.type) ? stressTypes(getGameConfig(), holder.system.toObject()) : [];
   const stressOptions = stress.map(t => [`stress|${t.setId}|${t.typeId}`,
     i18n.format("CORTEX.Assets.Consequence.Stress", { name: t.name, die: t.die ? `d${t.die}` : "–" })]);
   const rows = open.map(o => {
     const steps = held.filter(t => t.beyondD12 || (t.dice[0] >= o.size))
       .map(t => [t.id, `${i18n.localize("CORTEX.Assets.StepUp")}: ${t.name} ${dieLabel(t)}`]);
     const choices = [["new", i18n.localize("CORTEX.Assets.Hitches.New")], ...steps, ...stressOptions];
-    const preferred = (o.cause === "stayIn") && stressOptions.length ? stressOptions[0][0] : "new";
+    const preferred = ["stayIn", SUCCESS_CAUSE].includes(o.cause) && stressOptions.length ? stressOptions[0][0] : "new";
     const cause = i18n.localize(`CORTEX.Assets.Origins.${o.cause}`);
     return `<fieldset><legend>d${o.size} · ${esc(cause)}</legend>
       ${o.required ? "" : `<div class="form-group"><label>${i18n.localize("CORTEX.Assets.Consequence.Give")}</label>
@@ -232,11 +252,7 @@ export async function openConsequenceDialog(message) {
     const name = store.traits.find(t => t.id === id)?.name ?? id;
     ui.notifications.info(i18n.format("CORTEX.Assets.TakenOut", { name }));
   }
-  for ( const taken of result.value?.stressTaken ?? [] ) {
-    if ( taken.outOfGame ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowOutOfGame", { name: taken.name }));
-    else if ( taken.toTrauma ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.ToTrauma", { name: taken.name, die: taken.trauma }));
-    else if ( taken.stressedOut ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowStressedOut", { name: taken.name }));
-  }
+  for ( const taken of result.value?.stressTaken ?? [] ) notifyStressOutcome(taken.name, taken);
   return true;
 }
 

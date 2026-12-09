@@ -297,15 +297,17 @@ function doomChoices() {
 }
 
 /**
- * The PCs' stress dice the roller may add (stressPoolChoices; RQ-059): every world PC, and the
- * roller's own actor when it is an unlinked token's.
+ * The stress dice the roller may add (stressPoolChoices; RQ-059, RQ-075): every world PC, every
+ * world GMC this user can observe (all of them for a GM), and the roller's own actor when it is an
+ * unlinked token's.
  * @param {string|null} rollerKey
  * @returns {ReturnType<typeof stressPoolChoices>}
  */
 function stressChoices(rollerKey) {
-  const actors = game.actors.filter(a => a.type === "pc");
+  const holds = a => (a.type === "pc") || ((a.type === "gmc") && a.testUserPermission(game.user, "OBSERVER"));
+  const actors = game.actors.filter(holds);
   const roller = rollerKey ? actorFromKey(rollerKey) : null;
-  if ( (roller?.type === "pc") && !actors.some(a => a.uuid === roller.uuid) ) actors.unshift(roller);
+  if ( roller && ["pc", "gmc"].includes(roller.type) && !actors.some(a => a.uuid === roller.uuid) ) actors.unshift(roller);
   const holders = actors.map(a => ({ actorKey: a.uuid, name: a.name, system: a.system.toObject() }));
   return stressPoolChoices(getGameConfig(), holders, rollerKey);
 }

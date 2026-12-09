@@ -323,6 +323,38 @@ export function registerCharacterSheetBatch(quench) {
           assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
         });
 
+        it("gives a mob GMC stress from its sheet and knocks off a die when the stress is larger (RQ-075)", async () => {
+          const config = addHarmTrack(defaultGameConfig(), "stress", "Harm", newId);
+          const stress = config.traitSets.at(-1);
+          await storeConfig(config);
+          const mobId = newId();
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Mob stress", type: "gmc", flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } },
+            system: { blocks: [stress.id, "mob"], mobTraitId: mobId, freeTraits: [{ id: mobId, name: "Thugs", dice: [6, 6] }] }
+          });
+          const sheet = await openSheet(actor);
+          const dialog = foundry.applications.api.DialogV2;
+          const original = dialog.input;
+          const take = async incoming => {
+            dialog.input = async () => ({ incoming: String(incoming) });
+            const rendered = nextRender(sheet);
+            sheet.element.querySelector(`[data-set-id="${stress.id}"] [data-action="takeStress"]`).click();
+            await rendered;
+          };
+          try {
+            await take(6);
+            assert.deepEqual(storedSystem(actor).traits[stress.id].entries.map(e => e.dice), [[6]]);
+            assert.exists(sheet.element.querySelector(`[data-set-id="${stress.id}"] [data-action="recoverTrack"]`));
+            await take(4);
+          } finally {
+            dialog.input = original;
+          }
+          const stored = storedSystem(actor);
+          assert.deepEqual(stored.traits[stress.id].entries.map(e => e.dice), [[]]);
+          assert.deepEqual(stored.freeTraits.find(t => t.id === mobId).dice, [6]);
+          assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
+        });
+
         it("the GM reinstates a PC who is out of the game, after confirming (Trauma, p. 41)", async () => {
           let config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", newId);
           config = addHarmTrack(config, "trauma", "Fatigue", newId);
