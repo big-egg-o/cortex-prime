@@ -14,10 +14,11 @@ import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import CharacterSheet from "../../module/apps/character-sheet.mjs";
 import { GAME_CONFIG_SETTING, getGameConfig } from "../../module/config/settings.mjs";
 import { defaultGameConfig, traitSetById } from "../../module/rules/index.mjs";
+import { LEGACY_MOB_KIND } from "../../module/rules/actor-layout.mjs";
 
 // Ids from the ADR-036 defaults, which the batch stores as the world's configuration while it runs.
 const PC_KIND = "cpKindPlayerChar";
-const MOB_KIND = "cpKindMob0000000";
+const MOB_KIND = LEGACY_MOB_KIND.id;
 const MINOR_GMC_KIND = "cpKindMinorGmc00";
 const DISTINCTIONS = "cpSetDistinction";
 const ATTRIBUTES = "cpSetAttributes0";
@@ -79,6 +80,16 @@ function createCharacter(system, name = "sheet", data = {}) {
 /** @returns {Promise<void>} stores a game configuration as the world's */
 function storeConfig(config) {
   return game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+}
+
+/**
+ * Stores the defaults plus the Mob kind earlier defaults had, as a world that stored them keeps it.
+ * @returns {Promise<void>}
+ */
+function storeConfigWithMobKind() {
+  const config = defaultGameConfig();
+  config.actorKinds.push({ ...LEGACY_MOB_KIND, traitSetIds: [...LEGACY_MOB_KIND.traitSetIds] });
+  return storeConfig(config);
 }
 
 /** @returns {object} the stored system data of a character, as plain data */
@@ -851,6 +862,7 @@ export function registerCharacterSheetBatch(quench) {
         });
 
         it("CS-D3 a character without a kind offers the choice in play mode; choosing one shows its sets", async () => {
+          await storeConfigWithMobKind();
           const actor = await createCharacter({});
           const sheet = await openSheet(actor);
           const select = sheet.element.querySelector('select[name="system.kindId"]');
@@ -881,6 +893,7 @@ export function registerCharacterSheetBatch(quench) {
         });
 
         it("CS-D3 a GM changes a set kind in edit mode, and the stored traits are kept (CS-E02)", async () => {
+          await storeConfigWithMobKind();
           const { system } = pcSystem();
           const actor = await createCharacter(system);
           const before = storedSystem(actor).traits;
@@ -1422,6 +1435,7 @@ export function registerCharacterSheetBatch(quench) {
 
         it("adds a die through a several-dice set's blank input, and removes one by blanking it", async () => {
           const entryId = newId();
+          await storeConfigWithMobKind();
           const actor = await createCharacter({ kindId: MOB_KIND, traits: { [MOB_TRAIT]: { entries: [
             { id: entryId, defId: null, name: "Thugs", dice: [6, 6], sfx: [] }
           ] } } });
@@ -1443,6 +1457,7 @@ export function registerCharacterSheetBatch(quench) {
 
         it("refuses a rating its set doesn't allow before writing, shows why, and shows the stored rating again", async () => {
           const entryId = newId();
+          await storeConfigWithMobKind();
           const actor = await createCharacter({ kindId: MOB_KIND, traits: { [MOB_TRAIT]: { entries: [
             { id: entryId, defId: null, name: "Thugs", dice: [6, 6], sfx: [] }
           ] } } });

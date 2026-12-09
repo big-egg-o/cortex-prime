@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  blocksFromCharacter, creatableActorTypes, DEFAULT_PC_KIND, retiredCharacter, RETIRED_ACTOR_TYPES
+  blocksFromCharacter, creatableActorTypes, DEFAULT_MOB_SET, DEFAULT_PC_KIND, LEGACY_MOB_KIND, retiredCharacter,
+  RETIRED_ACTOR_TYPES
 } from "../../module/rules/actor-layout.mjs";
 import { defaultGameConfig } from "../../module/rules/game-config.mjs";
 
@@ -41,6 +42,18 @@ describe("retiring the classic character type", () => {
       expect(result.system).toEqual({ ...system, blocks: blocksFromCharacter(system, config) });
       expect(system).not.toHaveProperty("blocks");
     }
+  });
+
+  it("gives a Mob-kind character the mob trait set and free traits, with or without the kind in the configuration", () => {
+    const mob = { ...classic(LEGACY_MOB_KIND.id), traits: {}, freeTraits: [] };
+    expect(config.actorKinds.some(k => k.id === LEGACY_MOB_KIND.id)).toBe(false);
+    expect(retiredCharacter(mob, config).system.blocks).toEqual([DEFAULT_MOB_SET, "free"]);
+
+    const stored = { ...config, actorKinds: [...config.actorKinds, { ...LEGACY_MOB_KIND, traitSetIds: [DEFAULT_MOB_SET] }] };
+    expect(retiredCharacter(mob, stored).system.blocks).toEqual([DEFAULT_MOB_SET, "free"]);
+
+    const renamed = { ...stored, actorKinds: stored.actorKinds.map(k => (k.id === LEGACY_MOB_KIND.id ? { ...k, freeTraits: false } : k)) };
+    expect(retiredCharacter(mob, renamed).system.blocks).toEqual([DEFAULT_MOB_SET], "a stored kind wins over the legacy one");
   });
 
   it("makes a character without a kind, or with an unknown one, a GMC that shows its stored sets", () => {

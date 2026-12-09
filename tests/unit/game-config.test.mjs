@@ -441,7 +441,7 @@ describe("defaultGameConfig (ADR-036, ADR-040)", () => {
       "cpSkillFight0000", "cpSkillShoot0000", "cpSkillThrow0000", "cpSkillSneak0000", "cpSkillDrive0000",
       "cpSkillPilot0000", "cpSkillRepair000", "cpSkillHeal00000", "cpSkillPersuade0", "cpSkillDeceive00",
       "cpSkillNotice000", "cpSkillStudy0000",
-      "cpKindPlayerChar", "cpKindMajorGmc00", "cpKindMinorGmc00", "cpKindMob0000000", "cpKindLocation00"
+      "cpKindPlayerChar", "cpKindMajorGmc00", "cpKindMinorGmc00", "cpKindLocation00"
     ]);
   });
 
@@ -492,14 +492,16 @@ describe("defaultGameConfig (ADR-036, ADR-040)", () => {
     expect(validateRating([6, 8], ratingOptionsOf(set))).toEqual({ ok: false, code: "RATING_MIXED_SIZES" });
   });
 
-  it("has PC, major GMC, minor GMC, mob and location kinds (ADR-031; Handbook pp. 114-117)", () => {
+  it("has PC, major GMC, minor GMC and location kinds, and the mob trait set without a kind (ADR-031; Handbook pp. 114-117)", () => {
     const config = defaultGameConfig();
     const kinds = Object.fromEntries(config.actorKinds.map(k => [k.id, k]));
     expect(kinds.cpKindPlayerChar.traitSetIds).toEqual(["cpSetDistinction", "cpSetAttributes0", "cpSetSkills00000"]);
     expect(kinds.cpKindMajorGmc00.traitSetIds).toEqual(kinds.cpKindPlayerChar.traitSetIds);
     expect(kinds.cpKindMinorGmc00).toMatchObject({ traitSetIds: [], freeTraits: true });
     expect(kinds.cpKindLocation00).toMatchObject({ traitSetIds: ["cpSetSceneDistin"], freeTraits: true });
-    expect(kinds.cpKindMob0000000).toMatchObject({ traitSetIds: ["cpSetMobTrait000"], freeTraits: true });
+    expect(kinds).not.toHaveProperty("cpKindMob0000000");
+    expect(config.actorKinds.some(k => k.traitSetIds.includes("cpSetMobTrait000"))).toBe(false);
+    expect(config.traitSets.find(s => s.id === "cpSetMobTrait000")).toMatchObject({ multiDice: true, sameSizeDice: true });
     expect(kinds.cpKindPlayerChar.freeTraits).toBe(false);
   });
 

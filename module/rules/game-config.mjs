@@ -388,12 +388,13 @@ function features(...on) {
  *   role is "other": it belongs to locations and doesn't take the place of the characters'
  *   distinctions.
  * - Mob trait: an open set whose ratings are several dice of one size, so a mixed rating is
- *   refused when edited (rule 22, p. 117; TS-E02).
+ *   refused when edited (rule 22, p. 117; TS-E02). No default kind uses it any more: a GMC gets a
+ *   mob from its mob block, and the set stays for worlds and converted characters that use it.
  * - Kinds: PC; major GMC, which uses the PC's sets (p. 114); minor GMC, free traits only
- *   (p. 115); mob, with the mob trait and free traits for what its members share (p. 117);
- *   location, with scene distinctions and free traits (p. 116). Extras and bosses can use the
- *   minor GMC kind (pp. 115, 118) until a GM adds kinds; free traits belong to no set, so they
- *   can hold several dice, as a boss's trait does (p. 118).
+ *   (p. 115); location, with scene distinctions and free traits (p. 116). Extras and bosses can
+ *   use the minor GMC kind (pp. 115, 118) until a GM adds kinds; free traits belong to no set, so
+ *   they can hold several dice, as a boss's trait does (p. 118). Earlier defaults also had a Mob
+ *   kind (LEGACY_MOB_KIND); a world that stored it keeps it.
  *
  * Every set allows further traits for a plot point (rule 6) and offers the shut-down flag
  * (rule 15). Rating guidance is a hint on the sheet, never a refusal (rule 9).
@@ -441,7 +442,6 @@ export function defaultGameConfig() {
       { id: "cpKindPlayerChar", name: "Player character", traitSetIds: [...pcSets], freeTraits: false },
       { id: "cpKindMajorGmc00", name: "Major GMC", traitSetIds: [...pcSets], freeTraits: false },
       { id: "cpKindMinorGmc00", name: "Minor GMC", traitSetIds: [], freeTraits: true },
-      { id: "cpKindMob0000000", name: "Mob", traitSetIds: ["cpSetMobTrait000"], freeTraits: true },
       { id: "cpKindLocation00", name: "Location", traitSetIds: ["cpSetSceneDistin"], freeTraits: true }
     ]
   };
