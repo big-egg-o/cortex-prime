@@ -86,6 +86,14 @@ describe("native character layouts", () => {
     expect(traitPoolDice(restored, config, null, "threatSource0001").value.entries).toHaveLength(2);
   });
 
+  it("gives an extra block one die and keeps it out of the descriptive traits (p. 116)", () => {
+    const added = { ...system, ...addGmcBlock(system, config, "extra", () => "extraSource00001", "Extra die") };
+    expect(added.extraTraitId).toBe("extraSource00001");
+    expect(added.freeTraits).toEqual([{ id: "extraSource00001", name: "Extra die", dice: [] }]);
+    const view = characterSheetView(added, config, actorLayout("gmc", added, config));
+    expect(view.freeTraits[0].slots).toHaveLength(1);
+  });
+
   it("counts only prime sets present on the GMC when reporting a mixed actor pool", () => {
     const attributes = config.traitSets[1];
     const skills = config.traitSets[2];

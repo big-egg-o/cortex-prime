@@ -2,17 +2,56 @@
  * Stress (MOD), Handbook pp. 39–40, and Trauma (MOD), p. 41. Tracks use ordinary trait entries
  * (storage option A). A stress entry marked `takenOut` has stressed the character out of the
  * scene; a trauma entry marked `takenOut` has taken the character out of the game (ADR-061).
+ *
+ * PCs and GMCs take stress by the same rules (RQ-075 A). A PC's tracks are the stress and trauma
+ * sets of the PC layout; a GMC's are the stress and trauma sets the GM put on it as blocks
+ * (ADR-055). A GMC's system data is told apart by its `blocks` list, which a PC's doesn't have.
+ * Extras, mobs and bosses turn stress larger than their die into a lost die or a take-out
+ * (pp. 116–118; Codex, Defeating a Boss): see gmcThreat.
  */
-import { actorLayout } from "./actor-layout.mjs";
+import { DEFAULT_MOB_SET, actorLayout } from "./actor-layout.mjs";
 import { stepDie } from "./dice.mjs";
 import { modEnabled } from "./mods.mjs";
 import { fail, ok } from "./result.mjs";
 import { DIE_SIZES } from "./types.mjs";
 
-/** The visible sets of one track feature on a PC, in configuration order. */
+/** Whether system data is a GMC's: only a GMC has a list of blocks (ADR-055). */
+function isGmc(system) {
+  return Array.isArray(system?.blocks);
+}
+
+/** The visible sets of one track feature on a PC or a GMC, in configuration order. */
 function trackSets(config, system, feature) {
-  const layout = actorLayout("pc", system, config);
+  const layout = actorLayout(isGmc(system) ? "gmc" : "pc", system, config);
   return config.traitSets.filter(set => set.features?.[feature] && layout?.traitSetIds.includes(set.id));
+}
+
+/** The GMC blocks whose die stress can exceed, in the order gmcThreat looks for them. */
+export const THREAT_BLOCKS = Object.freeze(["boss", "mob", "extra"]);
+
+/**
+ * The die that stress on a GMC is measured against (RQ-075): a boss's trait (p. 118), a mob's
+ * trait (p. 117) or an extra's single die (p. 116), looked for in that order among the GMC's
+ * blocks. A mob trait is the mob block's trait, or else the one rated entry of the Mob trait set
+ * when that set is a block. Null for a PC, and for a GMC with none of these blocks.
+ * @param {object} system - the actor's system data
+ * @returns {{kind: "boss"|"mob"|"extra", setId: string|null, entry: object}|{kind: "mob", ambiguous: true}|null}
+ *   setId is null for a free trait
+ */
+export function gmcThreat(system) {
+  if ( !isGmc(system) ) return null;
+  const free = Array.isArray(system.freeTraits) ? system.freeTraits : [];
+  for ( const kind of THREAT_BLOCKS ) {
+    if ( !system.blocks.includes(kind) ) continue;
+    const entry = free.find(e => e.id === system[`${kind}TraitId`]);
+    if ( entry ) return { kind, setId: null, entry };
+  }
+  if ( system.blocks.includes(DEFAULT_MOB_SET) ) {
+    const rated = (system.traits?.[DEFAULT_MOB_SET]?.entries ?? []).filter(e => e.dice?.length);
+    if ( rated.length === 1 ) return { kind: "mob", setId: DEFAULT_MOB_SET, entry: rated[0] };
+    if ( rated.length > 1 ) return { kind: "mob", ambiguous: true };
+  }
+  return null;
 }
 
 /** Whether a stored entry belongs to a type the set still defines (an orphaned entry is left alone). */
@@ -34,7 +73,7 @@ function trackDie(entry) {
   return dice[0];
 }
 
-/** Whether any visible trauma type on the PC has a die (p. 41: the PC "has taken trauma"). */
+/** Whether any visible trauma type on the character has a die (p. 41: it "has taken trauma"). */
 function hasTrauma(config, system) {
   return trackSets(config, system, "trauma").some(set =>
     (system.traits[set.id]?.entries ?? []).some(entry => entry.dice?.length && visibleEntry(set, entry)));
@@ -97,7 +136,7 @@ export function traumaAfterStressOut(current) {
 }
 
 /**
- * Whether the PC is stressed out of the current scene, or out of the game.
+ * Whether the PC or GMC is stressed out of the current scene (an extra: taken out), or out of the game.
  * @returns {{stressedOut: boolean, outOfGame: boolean}}
  */
 export function harmStatus(config, system) {
@@ -111,15 +150,18 @@ export function harmStatus(config, system) {
 }
 
 /**
- * Partial actor update for stress taken from an effect die (Handbook pp. 39–41). The type is a
- * definition id in a fixed set or an entry id in an open set. A stressed-out PC already counts as
- * d12 for more stress (p. 40), so without trauma nothing changes. Once the PC has trauma, more stress
- * goes to the trauma of the same type and follows the stress rule there (p. 41; RQ-069 size A, type A).
+ * Partial actor update for stress taken from an effect die (Handbook pp. 39–41), for a PC or a GMC
+ * (RQ-075 A). The type is a definition id in a fixed set or an entry id in an open set. A
+ * stressed-out character already counts as d12 for more stress (p. 40), so without trauma nothing
+ * changes. Once it has trauma, more stress goes to the trauma of the same type and follows the
+ * stress rule there (p. 41; RQ-069 size A, type A). An extra, a mob or a boss whose stress comes
+ * out larger than its die loses a die or is taken out instead (threatHit).
  * @param {import("./types.mjs").GameConfig} config
- * @param {object} system - the PC's system data
+ * @param {object} system - the PC's or GMC's system data
  * @param {{setId: string, typeId: string, incoming: number}} hit
  * @param {() => string} makeId - id for a new entry
- * @returns {import("./types.mjs").EngineResult<{traits: object, outcome: object}>}
+ * @returns {import("./types.mjs").EngineResult<{traits: object, freeTraits?: object[], outcome: object}>}
+ *   freeTraits, when present, is the GMC's whole new list of free traits (a mob's or boss's lost die)
  */
 export function takeStressChanges(config, system, { setId, typeId, incoming }, makeId) {
   if ( !modEnabled(config, "stress") ) return fail("STRESS_OFF");
@@ -149,6 +191,11 @@ export function takeStressChanges(config, system, { setId, typeId, incoming }, m
   if ( current === undefined ) return fail("INVALID_STRESS_RATING");
   const hit = stressAfterHit(current, incoming);
   if ( !hit.ok ) return hit;
+  const threat = gmcThreat(system);
+  if ( threat ) {
+    const handled = threatHit(system, threat, { set, def, entry, stored }, hit.value, makeId);
+    if ( handled ) return handled;
+  }
   const patch = { dice: [hit.value.die], ...(hit.value.pastD12 ? { takenOut: true } : {}) };
   const entries = entry ? stored.map(e => e === entry ? { ...e, ...patch } : e)
     : [...stored, { id: makeId(), defId: def.id, name: def.name, dice: [], ...patch }];
@@ -156,6 +203,53 @@ export function takeStressChanges(config, system, { setId, typeId, incoming }, m
   const outcome = { stress: hit.value.die, stressedOut: hit.value.pastD12, trauma: null, outOfGame: false };
 
   return withStressOutTrauma(config, system, { set, def, entry }, traits, outcome, makeId);
+}
+
+/**
+ * Stress on an extra, a mob or a boss that comes out larger than its die (RQ-075; Codex, Opposing a
+ * Mob and Defeating a Boss). Null when it doesn't, and the stress is taken as usual.
+ * - Mob or boss (pp. 117–118): one die is knocked off the trait and the stress of that type is
+ *   removed. Stress past d12 counts as larger. With the last die gone the mob is taken out and the
+ *   boss defeated (`defeated`); neither is stressed out, since a boss's dice replace the usual
+ *   take-out (p. 118).
+ * - Extra (p. 116): the extra is taken out of the scene, marked as stressed out. Stress past d12
+ *   follows the usual rule instead (stressed out, with trauma when the extra has a trauma type).
+ * A trait with no dice left refuses (THREAT_DEFEATED, or NO_THREAT_DIE for an extra). Where the mob
+ * trait can't be told (AMBIGUOUS_MOB_TRAIT) or the dice are of mixed sizes and the stress falls
+ * between them (MIXED_THREAT_RATING), the GM decides by hand.
+ * @returns {import("./types.mjs").EngineResult<{traits: object, freeTraits?: object[], outcome: object}>|null}
+ */
+function threatHit(system, threat, { set, def, entry, stored }, hit, makeId) {
+  if ( threat.ambiguous ) return fail("AMBIGUOUS_MOB_TRAIT");
+  const dice = threat.entry.dice ?? [];
+  if ( !dice.length ) return fail(threat.kind === "extra" ? "NO_THREAT_DIE" : "THREAT_DEFEATED");
+  if ( !dice.every(size => DIE_SIZES.includes(size)) ) return fail("INVALID_STRESS_RATING");
+  if ( (threat.kind === "extra") && hit.pastD12 ) return null;
+  const larger = size => hit.pastD12 || (hit.die > size);
+  const exceeds = dice.map(larger);
+  if ( exceeds.every(x => !x) ) return null;
+  if ( exceeds.some(x => !x) || dice.some(size => size !== dice[0]) ) return fail("MIXED_THREAT_RATING");
+
+  const put = patch => (entry ? stored.map(e => e === entry ? { ...e, ...patch } : e)
+    : [...stored, { id: makeId(), defId: def.id, name: def.name, dice: [], ...patch }]);
+  if ( threat.kind === "extra" ) {
+    return ok({
+      traits: { [set.id]: { entries: put({ dice: [hit.die], takenOut: true }) } },
+      outcome: { stress: hit.die, stressedOut: true, takenOut: true, trauma: null, outOfGame: false }
+    });
+  }
+  const cleared = entry ? { ...entry, dice: [] } : null;
+  if ( cleared ) delete cleared.takenOut;
+  const traits = { [set.id]: { entries: cleared ? stored.map(e => e === entry ? cleared : e) : stored } };
+  const left = dice.slice(1);
+  const lose = list => list.map(e => (e === threat.entry ? { ...e, dice: left } : e));
+  const outcome = {
+    stress: null, stressedOut: false, trauma: null, outOfGame: false,
+    threat: threat.kind, lostDie: dice[0], defeated: !left.length
+  };
+  if ( threat.setId === null ) return ok({ traits, freeTraits: lose(system.freeTraits), outcome });
+  traits[threat.setId] = { entries: lose(system.traits[threat.setId].entries) };
+  return ok({ traits, outcome });
 }
 
 /**
@@ -216,11 +310,11 @@ export function pushableStress(config, system, { setId, typeId }) {
 }
 
 /**
- * The stress types a PC can take stress in, in configuration order, for a GM's choice: each with
- * its set, its type id (a fixed set's definition id or an open set's entry id), its name and its
- * current die (null when unaffected). Empty when Stress is off.
+ * The stress types a PC or GMC can take stress in, in configuration order, for a GM's choice: each
+ * with its set, its type id (a fixed set's definition id or an open set's entry id), its name and
+ * its current die (null when unaffected). Empty when Stress is off.
  * @param {import("./types.mjs").GameConfig} config
- * @param {object} system - the PC's system data
+ * @param {object} system - the PC's or GMC's system data
  * @returns {{setId: string, typeId: string, name: string, die: number|null}[]}
  */
 export function stressTypes(config, system) {
@@ -228,10 +322,10 @@ export function stressTypes(config, system) {
 }
 
 /**
- * The trauma types of a PC, shaped like stressTypes, each with its set's name. Empty unless Stress
- * and Trauma are both on.
+ * The trauma types of a PC or GMC, shaped like stressTypes, each with its set's name. Empty unless
+ * Stress and Trauma are both on.
  * @param {import("./types.mjs").GameConfig} config
- * @param {object} system - the PC's system data
+ * @param {object} system - the PC's or GMC's system data
  * @returns {{setId: string, setName: string, typeId: string, name: string, die: number|null}[]}
  */
 export function traumaTypes(config, system) {
@@ -277,7 +371,7 @@ export function pushedStressPoolDie(config, system, { setId, typeId }, actorKey)
 }
 
 /**
- * The stress set of the PC that holds a type, for a roll card that names only the type.
+ * The stress set of the character that holds a type, for a roll card that names only the type.
  * @returns {string|null} the set's id
  */
 export function stressSetOfType(config, system, typeId) {
@@ -287,7 +381,7 @@ export function stressSetOfType(config, system, typeId) {
   return null;
 }
 
-/** A stress type on the PC: a definition id in a fixed set, or an entry id in an open set. */
+/** A stress type on the character: a definition id in a fixed set, or an entry id in an open set. */
 function stressType(config, system, setId, typeId) {
   const set = trackSets(config, system, "stress").find(s => s.id === setId);
   if ( !set ) return fail("NOT_A_STRESS_TYPE");
@@ -325,7 +419,7 @@ export function reinstateChanges(config, system) {
   return ok(traits);
 }
 
-/** Partial actor update that brings a stressed-out PC back for a new scene; ratings are kept. */
+/** Partial actor update that brings a stressed-out PC or GMC back for a new scene; ratings are kept. */
 export function endStressedOutChanges(config, system) {
   const traits = {};
   if ( !modEnabled(config, "stress") ) return ok(traits);
@@ -343,9 +437,9 @@ export function endStressedOutChanges(config, system) {
 }
 
 /**
- * Partial actor update for a restful scene (Handbook p. 40; RQ-062 reading A). Every visible
- * stress type steps down once; a restful scene is a new scene, so a stressed-out mark ends.
- * Trauma is untouched (p. 41). Keep entry ids and other fields even at zero stress.
+ * Partial actor update for a restful scene, for a PC or a GMC (Handbook p. 40; RQ-062 reading A).
+ * Every visible stress type steps down once; a restful scene is a new scene, so a stressed-out
+ * mark ends. Trauma is untouched (p. 41). Keep entry ids and other fields even at zero stress.
  */
 export function restStressChanges(config, system) {
   const traits = {};
@@ -380,13 +474,14 @@ export function restStressChanges(config, system) {
 export const STRESS_STAY_IN_ROUTE = "stress";
 
 /**
- * Stress replaces staying in for a PP (Stress, MOD, Handbook p. 39; RQ-070): a PC who has a stress
- * type isn't taken out by a lost contest or a failed high-stakes test, but takes stress instead, and
- * no PP moves. The GM then gives the take-out's dice as stress of a type on the card's consequence
- * dialog. A side the bank holds for (a GMC) keeps the PP routes, as do PCs while Stress is off or
- * while they have no stress type.
+ * Stress replaces staying in for a PP (Stress, MOD, Handbook p. 39; RQ-070): a character who has a
+ * stress type isn't taken out by a lost contest or a failed high-stakes test, but takes stress
+ * instead, and no PP moves. The GM then gives the take-out's dice as stress of a type on the card's
+ * consequence dialog. This holds for GMCs as for PCs (RQ-075 A): a GMC with a stress type takes
+ * stress, and the bank pays nothing. A character keeps the PP routes while Stress is off or while it
+ * has no stress type, as does a side with no character.
  * @param {import("./types.mjs").GameConfig} config
- * @param {object|null} system - the side's PC system data, or null when the side isn't a PC
+ * @param {object|null} system - the side's PC or GMC system data, or null when the side has none
  * @param {{routes: {route: string, changes: object[]}[]}} stayIn - what staying in would buy and cost
  * @returns {{routes: {route: string, changes: object[]}[], stress: boolean}} the stay-in with its
  *   routes, and whether stress replaced them
@@ -396,17 +491,18 @@ export function stressStayIn(config, system, stayIn) {
   return { ...stayIn, routes: [{ route: STRESS_STAY_IN_ROUTE, changes: [] }], stress: true };
 }
 
-/** The source kind of a PC's stress die put into a pool against them (RQ-059). */
+/** The source kind of a character's stress die put into a pool against them (RQ-059). */
 export const STRESS_KIND = "stress";
 
 /**
- * The stress dice a roller may add to their pool (Stress, MOD, Handbook p. 39; RQ-059 A, RQ-060 B).
- * Stress works like a complication against its holder: another PC's stress of d6 or more goes into
- * the opposing pool when it bears on the action, and the roller's own d4 stress goes into their own
- * pool for 1 PP. The roller's own d4 trauma is offered the same way (RQ-061 A). The roller's larger stress isn't offered (that is Pushing Stress), nor is another
- * PC's d4 stress, which only ever goes into its holder's pool. GMCs hold no stress.
+ * The stress dice a roller may add to their pool (Stress, MOD, Handbook p. 39; RQ-059 A, RQ-075 A).
+ * Stress works like a complication against its holder, a PC or a GMC: another character's stress
+ * of d6 or more goes into the opposing pool when it bears on the action, and the roller's own d4
+ * stress goes into their own pool for 1 PP. The roller's own d4 trauma is offered the same way
+ * (RQ-061 A). The roller's larger stress isn't offered (that is Pushing Stress), nor is another
+ * character's d4 stress, which only ever goes into its holder's pool.
  * @param {import("./types.mjs").GameConfig} config
- * @param {{actorKey: string, name: string, system: object}[]} holders - the PCs, each once
+ * @param {{actorKey: string, name: string, system: object}[]} holders - the PCs and GMCs, each once
  * @param {string|null} rollerKey
  * @returns {{group: "own"|"stress", traitId: string, name: string, kind: "stress", size: number,
  *   source: {kind: "stress", actorId: string, traitId: string, label: string}, warnings: string[],
@@ -467,13 +563,14 @@ export function trackAfterRecovery(track, current, { beaten, effect = null, hitc
 }
 
 /**
- * Partial actor update for a recovery test on one stress or trauma type (pp. 40–41; RQ-062 A). A
- * stressed-out PC is out of the scene and a PC out of the game is gone, so both are refused
- * (STRESSED_OUT_RECOVERY, OUT_OF_GAME). Stress
- * failed past d12 stresses the PC out with trauma, as any stress does; trauma failed past d12 takes
- * the PC out of the game. A recovered type keeps its entry with no dice.
+ * Partial actor update for a recovery test on one stress or trauma type of a PC or GMC (pp. 40–41;
+ * RQ-062 A). A stressed-out character is out of the scene and one out of the game is gone, so both
+ * are refused (STRESSED_OUT_RECOVERY, OUT_OF_GAME). Stress failed past d12 stresses the character
+ * out with trauma, as any stress does; trauma failed past d12 takes it out of the game. A recovered
+ * type keeps its entry with no dice. Hitches on a recovery test aren't an attack, so they step an
+ * extra's, mob's or boss's stress up as usual and never knock off a die.
  * @param {import("./types.mjs").GameConfig} config
- * @param {object} system - the PC's system data
+ * @param {object} system - the PC's or GMC's system data
  * @param {{track: "stress"|"trauma", setId: string, typeId: string, beaten: boolean,
  *   effect?: number|null, hitches?: number}} test
  * @param {() => string} makeId - id for a new trauma entry

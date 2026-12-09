@@ -394,8 +394,10 @@ function trackEntries(actorKey, system, traits) {
 }
 
 /**
- * The stress a card's consequence gives (Stress, MOD, p. 39; RQ-070 reading C), worked out in order
- * on each PC's data so two hits on one PC add up. Any refusal refuses the whole request.
+ * The stress a card's consequence gives (Stress, MOD, p. 39; RQ-070 reading C; RQ-075 A for GMCs),
+ * worked out in order on each character's data so two hits on one character add up. A mob's or
+ * boss's lost die changes its free traits, written as entries with no set. Any refusal refuses the
+ * whole request.
  * @param {{actorKey: string, setId: string, typeId: string, incoming: number}[]} hits
  * @returns {import("../rules/types.mjs").EngineResult<{actor: Actor, actorKey: string, entries: object[], outcome: object}[]>}
  */
@@ -405,19 +407,27 @@ function stressFromConsequence(hits) {
   const out = [];
   for ( const { actorKey, setId, typeId, incoming } of hits ) {
     const actor = actorFromKey(actorKey);
-    if ( !actor || (actor.type !== "pc") ) return fail("STRESS_NEEDS_PC");
+    if ( !actor || !["pc", "gmc"].includes(actor.type) ) return fail("STRESS_NEEDS_PC");
     if ( !systems.has(actorKey) ) systems.set(actorKey, { before: actor.system.toObject(), now: actor.system.toObject() });
     const state = systems.get(actorKey);
     const change = takeStressChanges(config, state.now, { setId, typeId, incoming }, () => foundry.utils.randomID());
     if ( !change.ok ) return change;
     state.now = { ...state.now, traits: { ...state.now.traits, ...change.value.traits } };
+    if ( change.value.freeTraits ) state.now.freeTraits = change.value.freeTraits;
     out.push({ actor, actorKey, entries: [], outcome: change.value.outcome });
   }
-  // One list of changed entries per PC, from its data before and after every hit.
+  // One list of changed entries per character, from its data before and after every hit.
   for ( const [actorKey, { before, now }] of systems ) {
     const changed = Object.fromEntries(Object.keys(now.traits).filter(id => now.traits[id] !== before.traits?.[id])
       .map(id => [id, now.traits[id]]));
-    out.find(hit => hit.actorKey === actorKey).entries = trackEntries(actorKey, before, changed);
+    const entries = trackEntries(actorKey, before, changed);
+    if ( now.freeTraits !== before.freeTraits ) {
+      for ( const entry of now.freeTraits ) {
+        const was = before.freeTraits.find(e => e.id === entry.id);
+        if ( !was || !foundry.utils.objectsEqual(was, entry) ) entries.push({ actorKey, setId: null, entryId: entry.id, entry });
+      }
+    }
+    out.find(hit => hit.actorKey === actorKey).entries = entries;
   }
   return { ok: true, value: out };
 }
@@ -505,9 +515,11 @@ async function writeBatch(store, payment, actorDocs, cardUpdate, messageRef, act
   };
   const entryLists = new Map();
   for ( const change of actorEntries ) {
+    // An entry with no set is a free trait, such as a mob's or boss's dice (RQ-075).
     const listKey = `${change.actorKey}|${change.setId}`;
     if ( !entryLists.has(listKey) ) {
-      const stored = actorDocs[change.actorKey].system._source?.traits?.[change.setId]?.entries ?? [];
+      const source = actorDocs[change.actorKey].system._source;
+      const stored = (change.setId === null) ? (source?.freeTraits ?? []) : (source?.traits?.[change.setId]?.entries ?? []);
       entryLists.set(listKey, { change, entries: foundry.utils.deepClone(stored) });
     }
     const list = entryLists.get(listKey);
@@ -519,7 +531,7 @@ async function writeBatch(store, payment, actorDocs, cardUpdate, messageRef, act
     else list.entries.push(change.entry);
   }
   for ( const { change, entries } of entryLists.values() ) {
-    updateOf(change.actorKey)[`system.traits.${change.setId}.entries`] = entries;
+    updateOf(change.actorKey)[(change.setId === null) ? "system.freeTraits" : `system.traits.${change.setId}.entries`] = entries;
   }
   if ( payment ) updateOf(payment.account.actorKey)["system.plotPoints"] = payment.balance;
   for ( const [key, update] of actorUpdates ) {

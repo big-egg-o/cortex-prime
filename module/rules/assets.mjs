@@ -61,7 +61,7 @@ import { DIE_SIZES } from "./types.mjs";
 
 export const TEMP_TRAIT_KINDS = Object.freeze(["asset", "complication"]);
 export const ASSET_ORIGINS = Object.freeze(["pp", "borrowed", "stunt", "effect", "clue", "free", "gm"]);
-export const COMPLICATION_ORIGINS = Object.freeze(["hitch", "botch", "contest", "stayIn", "failedTest", "effect", "gm"]);
+export const COMPLICATION_ORIGINS = Object.freeze(["hitch", "botch", "contest", "stayIn", "failedTest", "successfulTest", "effect", "gm"]);
 export const ASSET_DURATIONS = Object.freeze(["scene", "session"]);
 const HOLDER_KINDS = ["actor", "scene", "unassigned"];
 
@@ -627,12 +627,12 @@ export function contestComplications(consequence, options) {
   return ok(result);
 }
 
-const ITEM_CAUSES = ["contest", "stayIn", "failedTest", "effect", "gm"];
+const ITEM_CAUSES = ["contest", "stayIn", "failedTest", "successfulTest", "effect", "gm"];
 
 /**
  * Gives complications as a consequence (rules 21 to 24): each item makes a new complication of its
  * size, or steps one the character has up by one when that one is at least as large (contest,
- * stay-in and failed test only). Items apply in order, each against the result of the ones before.
+ * stay-in, failed test and a successful test's effect die against the setter only). Items apply in order, each against the result of the ones before.
  * A step past d12 takes the character out, even after paying to stay in. A complication already
  * past d12 counts as large enough and stays past d12 (RQ-048). No lines: the stay-in PP is Plot
  * Points' STAY_IN, and the rest cost nothing.

@@ -475,6 +475,17 @@ describe("consequences and assets from effect dice on the test and contest card 
     expect(consequenceComplications({ type: "duel" })).toEqual(refused("INVALID_INPUT"));
   });
 
+  it("a successful test offers the setter stress or a complication per effect die passed (p. 18; RQ-075)", () => {
+    const against = [{ id: "e1", size: 8 }, { id: "e2", size: 4 }];
+    expect(consequenceComplications({ type: "test", success: true, stayIn: null, against }).value).toEqual([
+      { key: "successfulTest:e1", size: 8, cause: "successfulTest", required: false },
+      { key: "successfulTest:e2", size: 4, cause: "successfulTest", required: false }
+    ]);
+    expect(consequenceComplications({ type: "test", success: false, stayIn: null, against }).value).toEqual([
+      { key: "failedTest", size: 6, cause: "failedTest", required: false }
+    ]);
+  });
+
   it("the effect dice that can make an asset: a successful test's, a winner's dice not used against the loser (AC-06, AC-09)", () => {
     expect(effectAssetDice({ type: "test", success: true, effects: [{ id: "e1", size: 12 }] })).toEqual([{ id: "e1", size: 12 }]);
     expect(effectAssetDice({ type: "test", success: false, effects: [{ id: "e1", size: 12 }] })).toEqual([]);

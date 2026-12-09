@@ -151,15 +151,15 @@ function stayInFor(loaded, answers) {
 }
 
 /**
- * With Stress on, a PC with a stress type takes stress instead of paying to stay in (stressStayIn).
+ * With Stress on, a PC or GMC with a stress type takes stress instead of paying to stay in
+ * (stressStayIn; RQ-075 A for GMCs, whose bank then pays nothing).
  * @param {{record: object, system: object}} loaded
  * @param {{side: string, routes: object[]}} stayIn
  * @returns {{side: string, routes: object[], stress: boolean}}
  */
 function withStress(loaded, stayIn) {
-  const sides = loaded.system.sides;
-  const actor = bankSides(sides).includes(stayIn.side) ? null : sideActor(sides.find(side => side.key === stayIn.side));
-  const system = (actor?.type === "pc") ? actor.system.toObject() : null;
+  const actor = sideActor(loaded.system.sides.find(side => side.key === stayIn.side));
+  const system = ["pc", "gmc"].includes(actor?.type) ? actor.system.toObject() : null;
   return stressStayIn(getGameConfig(), system, stayIn);
 }
 

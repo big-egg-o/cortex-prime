@@ -56,7 +56,7 @@
 import { changePlotPoints, pcAccount } from "../plot-points/accounts.mjs";
 import CharacterData from "../data/actor/character.mjs";
 import { getGameConfig } from "../config/settings.mjs";
-import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLOCKS } from "../rules/actor-layout.mjs";
+import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLOCKS, GMC_TRAIT_BLOCKS } from "../rules/actor-layout.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { changeHighlights, highlightGroups } from "../rules/highlights.mjs";
 import { roleGuidance } from "../rules/roles.mjs";
@@ -73,6 +73,7 @@ import {
 } from "./character-sheet-data.mjs";
 import { addTraitToPool, openPoolBuilder, pushStressToPool, removePoolDie, rollSheetPool, sheetPoolContext } from "./pool-builder.mjs";
 import ActorTraitsApp from "./actor-traits-app.mjs";
+import { notifyStressOutcome } from "./stress-notices.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -262,8 +263,10 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     const editMode = this.editMode;
     const play = native && !editMode;
     const specialtiesOn = specialtyMode(config) !== null;
-    const canHarm = play && this.actor.type === "pc" && game.user.isGM && this.isEditable && modEnabled(config, "stress");
-    const harm = this.actor.type === "pc" ? harmStatus(config, system) : { stressedOut: false, outOfGame: false };
+    // PCs and GMCs take stress by the same rules (RQ-075 A), with the same GM controls.
+    const harmed = CharacterSheet.#takesStress(this.actor);
+    const canHarm = play && harmed && game.user.isGM && this.isEditable && modEnabled(config, "stress");
+    const harm = harmed ? harmStatus(config, system) : { stressedOut: false, outOfGame: false };
     // Pushing Stress (MOD, p. 40): the PC's owner pushes a stress die into their own pool.
     const canPush = play && this.actor.type === "pc" && this.actor.isOwner && this.isEditable && modEnabled(config, "stress")
       && modEnabled(config, "pushingStress") && !harm.stressedOut && !harm.outOfGame;
@@ -380,15 +383,15 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       sections.push({
         id: null, block: "free", name: i18n.localize(gmc ? "CORTEX.Sheet.Design.free" : "CORTEX.Sheet.FreeTraits"),
         free: true, open: true, shutDown: false, emptyText: i18n.localize("CORTEX.Sheet.NoFreeTraits"),
-        traits: view.freeTraits.filter(trait => !gmc || ![system.mobTraitId, system.bossTraitId].includes(trait.entryId)).map(row)
+        traits: view.freeTraits.filter(trait => !gmc || !GMC_TRAIT_BLOCKS.some(b => system[b + "TraitId"] === trait.entryId)).map(row)
       });
     }
     if ( gmc ) {
-      for ( const block of ["mob", "boss"] ) {
+      for ( const block of GMC_TRAIT_BLOCKS ) {
         if ( !system.blocks.includes(block) ) continue;
         const trait = view.freeTraits?.find(t => t.entryId === system[block + "TraitId"]);
         sections.push({
-          block, free: true, threat: true, canLoseDice: true, name: i18n.localize(`CORTEX.Sheet.Design.${block}`),
+          block, free: true, threat: true, canLoseDice: block !== "extra", name: i18n.localize(`CORTEX.Sheet.Design.${block}`),
           traits: trait ? [row(trait)] : [], emptyText: i18n.localize("CORTEX.Sheet.NoTraits")
         });
       }
@@ -406,10 +409,10 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     return Object.assign(context, {
       actor: this.actor,
       native, play, gmc, canBuild, blockChoices,
-      canRest: play && this.actor.type === "pc" && game.user.isGM && view.sets.some(set =>
+      canRest: play && harmed && game.user.isGM && view.sets.some(set =>
         config.traitSets.find(def => def.id === set.id)?.features?.stress && set.traits.some(trait => trait.dice.length)),
       harmNotice: harm.outOfGame ? i18n.localize("CORTEX.Sheet.Stress.OutOfGame")
-        : harm.stressedOut ? i18n.localize("CORTEX.Sheet.Stress.StressedOut") : null,
+        : harm.stressedOut ? i18n.localize(system.blocks?.includes("extra") ? "CORTEX.Sheet.Stress.ExtraTakenOut" : "CORTEX.Sheet.Stress.StressedOut") : null,
       canEndStressedOut: canHarm && harm.stressedOut && !harm.outOfGame,
       canReinstate: canHarm && harm.outOfGame,
       pc: this.actor.type === "pc", plotPoints: system.plotPoints,
@@ -605,9 +608,14 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     return { setId: CharacterSheet.#setIdOf(target), entryId: target.closest("[data-entry-id]")?.dataset.entryId };
   }
 
-  /** A restful scene steps down this PC's stress types together (Handbook p. 40). */
+  /** Whether an actor's sheet offers the stress controls: a PC's, and a GMC's (RQ-075 A). */
+  static #takesStress(actor) {
+    return (actor.type === "pc") || (actor.type === "gmc");
+  }
+
+  /** A restful scene steps down this character's stress types together (Handbook p. 40). */
   static async #onRestPc(_event, target) {
-    if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
+    if ( !game.user.isGM || !this.isEditable || !CharacterSheet.#takesStress(this.actor) || target.disabled ) return;
     target.disabled = true;
     try {
       const confirmed = await foundry.applications.api.DialogV2.confirm({
@@ -623,9 +631,9 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     }
   }
 
-  /** The GM gives this PC stress of one type from an effect die (Handbook pp. 39–41). */
+  /** The GM gives this PC or GMC stress of one type from an effect die (Handbook pp. 39–41; RQ-075). */
   static async #onTakeStress(_event, target) {
-    if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
+    if ( !game.user.isGM || !this.isEditable || !CharacterSheet.#takesStress(this.actor) || target.disabled ) return;
     const setId = CharacterSheet.#setIdOf(target);
     const typeId = target.closest("[data-pool-trait-id]")?.dataset.poolTraitId;
     if ( !setId || !typeId ) return;
@@ -643,12 +651,10 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       const change = takeStressChanges(getGameConfig(), this.actor.system.toObject(),
         { setId, typeId, incoming: Number(chosen.incoming) }, () => foundry.utils.randomID());
       if ( !change.ok ) return this.#refuse(change.code);
-      const { traits, outcome } = change.value;
+      const { traits, freeTraits, outcome } = change.value;
       if ( outcome.unchanged ) return ui.notifications.info(i18n.localize("CORTEX.Sheet.Stress.AlreadyOut"));
-      if ( !await this.#writeSystem({ traits }) ) return;
-      if ( outcome.outOfGame ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowOutOfGame", { name: this.actor.name }));
-      else if ( outcome.toTrauma ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.ToTrauma", { name: this.actor.name, die: outcome.trauma }));
-      else if ( outcome.stressedOut ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowStressedOut", { name: this.actor.name }));
+      if ( !await this.#writeSystem(freeTraits ? { traits, freeTraits } : { traits }) ) return;
+      notifyStressOutcome(this.actor.name, outcome);
     } finally {
       target.disabled = false;
     }
@@ -659,7 +665,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
    * whether the test beat the difficulty, the effect die for stress, and the hitches rolled.
    */
   static async #onRecoverTrack(_event, target) {
-    if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
+    if ( !game.user.isGM || !this.isEditable || !CharacterSheet.#takesStress(this.actor) || target.disabled ) return;
     const setId = CharacterSheet.#setIdOf(target);
     const typeId = target.closest("[data-pool-trait-id]")?.dataset.poolTraitId;
     const track = target.dataset.track;
@@ -709,9 +715,9 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     await pushStressToPool(this.actor, setId, typeId, { beside: this, open: false });
   }
 
-  /** The GM brings a stressed-out PC back for a new scene; stress keeps its rating. */
+  /** The GM brings a stressed-out PC or GMC back for a new scene; stress keeps its rating. */
   static async #onEndStressedOut(_event, target) {
-    if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
+    if ( !game.user.isGM || !this.isEditable || !CharacterSheet.#takesStress(this.actor) || target.disabled ) return;
     const change = endStressedOutChanges(getGameConfig(), this.actor.system.toObject());
     if ( Object.keys(change.value).length ) await this.#writeSystem({ traits: change.value });
   }
@@ -721,7 +727,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
    * (Trauma, p. 41), so this asks first and only clears the mark; ratings are kept.
    */
   static async #onReinstatePc(_event, target) {
-    if ( !game.user.isGM || !this.isEditable || this.actor.type !== "pc" || target.disabled ) return;
+    if ( !game.user.isGM || !this.isEditable || !CharacterSheet.#takesStress(this.actor) || target.disabled ) return;
     target.disabled = true;
     try {
       const confirmed = await foundry.applications.api.DialogV2.confirm({

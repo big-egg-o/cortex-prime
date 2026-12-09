@@ -257,6 +257,8 @@ export class GmcData extends CharacterData {
       blocks: new ArrayField(new StringField({ required: true, blank: false })),
       mobTraitId: idField({ nullable: true, initial: null }),
       bossTraitId: idField({ nullable: true, initial: null }),
+      // An extra's single die (p. 116). Added after schema version 1 with a null default.
+      extraTraitId: idField({ nullable: true, initial: null }),
       sfx: new ArrayField(new SchemaField(sfxSchema()))
     };
   }
@@ -268,10 +270,15 @@ export class GmcData extends CharacterData {
       const rating = validateRating(mob.dice, { sameSizeDice: true });
       if ( !rating.ok ) throw new Error(game.i18n.localize(`CORTEX.Character.Errors.${rating.code}`));
     }
+    const extra = data.freeTraits.find(entry => entry.id === data.extraTraitId);
+    if ( extra ) {
+      const rating = validateRating(extra.dice, { multiDice: false });
+      if ( !rating.ok ) throw new Error(game.i18n.localize(`CORTEX.Character.Errors.${rating.code}`));
+    }
   }
 
   async _preUpdate(changes, options, user) {
-    if ( !user.isGM && changes.system && ["blocks", "mobTraitId", "bossTraitId"].some(key => key in changes.system) ) {
+    if ( !user.isGM && changes.system && ["blocks", "mobTraitId", "bossTraitId", "extraTraitId"].some(key => key in changes.system) ) {
       return false;
     }
     return super._preUpdate(changes, options, user);

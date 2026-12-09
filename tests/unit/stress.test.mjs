@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
+import { DEFAULT_MOB_SET, actorLayout } from "../../module/rules/actor-layout.mjs";
 import {
-  endStressedOutChanges, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
+  endStressedOutChanges, gmcThreat, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -311,7 +312,7 @@ describe("stressStayIn (Stress, MOD, p. 39; RQ-070)", () => {
     });
   });
 
-  it("keeps the PP routes while Stress is off, for a PC without a stress type, and for a GMC", () => {
+  it("keeps the PP routes while Stress is off, for a character without a stress type, and for a side with none", () => {
     const { config, system } = harm();
     expect(stressStayIn(config, null, stayIn)).toEqual({ ...stayIn, stress: false });
     expect(stressStayIn(defaultGameConfig(), { traits: {} }, stayIn)).toEqual({ ...stayIn, stress: false });
@@ -427,5 +428,166 @@ describe("Recovery tests on stress and trauma (MOD, Handbook pp. 40–41; RQ-061
     expect(stressPoolChoices(h.config, [{ actorKey: "R", name: "Rex", system: with2(h, null, 8) }], "R")).toEqual([]);
     h.config.mods.trauma.enabled = false;
     expect(stressPoolChoices(h.config, holders, "R")).toEqual([]);
+  });
+});
+
+/** A GMC with the harm fixture's stress set as a block, and optionally an extra, mob or boss block. */
+function gmc({ block = null, dice = [], trauma = false } = {}) {
+  const h = harm({ trauma });
+  const blocks = [h.stress.id, ...(trauma ? [h.trauma.id] : []), ...(block ? [block] : [])];
+  const system = {
+    blocks, traits: {}, sfx: [], mobTraitId: null, bossTraitId: null, extraTraitId: null,
+    freeTraits: [{ id: "threatTrait00001", name: "Threat", dice }, { id: "otherTrait000001", name: "Keen", dice: [8] }]
+  };
+  if ( block && (block !== DEFAULT_MOB_SET) ) system[`${block}TraitId`] = "threatTrait00001";
+  return { ...h, system };
+}
+
+/** The GMC after a stress update, as the actor update would store it. */
+function applyGmc(system, { traits, freeTraits }) {
+  return { ...apply(system, traits), ...(freeTraits ? { freeTraits } : {}) };
+}
+
+describe("GMCs take stress (Stress, MOD, p. 39; RQ-075 A)", () => {
+  it("finds a GMC's stress types in its blocks, and hides Stress and Trauma blocks while their mod is off", () => {
+    const { config, stress, trauma, system } = gmc({ trauma: true });
+    expect(stressTypes(config, system)).toEqual([{ setId: stress.id, typeId: stress.traits[0].id, name: "Fatigue", die: null }]);
+    expect(traumaTypes(config, system).map(t => t.setId)).toEqual([trauma.id]);
+    expect(actorLayout("gmc", system, config).traitSetIds).toEqual([stress.id, trauma.id]);
+    config.mods.trauma.enabled = false;
+    expect(actorLayout("gmc", system, config).traitSetIds).toEqual([stress.id]);
+    config.mods.stress.enabled = false;
+    expect(actorLayout("gmc", system, config).traitSetIds).toEqual([]);
+    expect(stressTypes(config, system)).toEqual([]);
+  });
+
+  it("gives an ordinary GMC stress, stresses it out past d12 and steps it down when it rests", () => {
+    const { config, stress, typeId, makeId, system } = gmc();
+    const hit = takeStressChanges(config, system, { setId: stress.id, typeId, incoming: 8 }, makeId);
+    expect(hit.value.outcome).toEqual({ stress: 8, stressedOut: false, trauma: null, outOfGame: false });
+    expect(hit.value.freeTraits).toBeUndefined();
+    let now = applyGmc(system, hit.value);
+    for ( const incoming of [8, 8, 8] ) now = applyGmc(now, takeStressChanges(config, now, { setId: stress.id, typeId, incoming }, makeId).value);
+    expect(harmStatus(config, now)).toEqual({ stressedOut: true, outOfGame: false });
+    const rested = apply(now, restStressChanges(config, now).value);
+    expect(rested.traits[stress.id].entries[0].dice).toEqual([10]);
+    expect(harmStatus(config, rested).stressedOut).toBe(false);
+  });
+
+  it("gives a GMC with trauma blocks trauma when stress steps past d12 (pp. 40–41)", () => {
+    const { config, stress, trauma, typeId, makeId, system } = gmc({ trauma: true });
+    const at12 = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12] }] } });
+    const hit = takeStressChanges(config, at12, { setId: stress.id, typeId, incoming: 6 }, makeId);
+    expect(hit.value.outcome).toMatchObject({ stressedOut: true, trauma: 6 });
+    expect(hit.value.traits[trauma.id].entries[0].dice).toEqual([6]);
+  });
+
+  it("records a recovery test on a GMC's stress", () => {
+    const { config, stress, typeId, makeId, system } = gmc();
+    const at8 = apply(system, { [stress.id]: { entries: [{ id: "s000000000000009", defId: typeId, name: "Fatigue", dice: [8] }] } });
+    const change = recoverTrackChanges(config, at8, { track: "stress", setId: stress.id, typeId, beaten: true, effect: 6 }, makeId);
+    expect(change.value.traits[stress.id].entries[0].dice).toEqual([6]);
+  });
+
+  it("takes stress in place of the bank's PP when the GMC has a stress type (RQ-070, RQ-075)", () => {
+    const { config, system } = gmc();
+    const stayIn = { side: "b", complications: [{ effectId: "e1", size: 8 }], routes: [{ route: "bank", changes: [{ delta: -1 }] }] };
+    expect(stressStayIn(config, system, stayIn)).toEqual({ ...stayIn, routes: [{ route: "stress", changes: [] }], stress: true });
+    expect(stressStayIn(config, { ...system, blocks: [] }, stayIn)).toEqual({ ...stayIn, stress: false });
+  });
+
+  it("offers a GMC's stress to the opposing pool and its own d4 to its own (RQ-059 as amended by RQ-075)", () => {
+    const { config, stress, typeId, makeId, system } = gmc();
+    const at = die => apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, dice: [die] }] } });
+    const holders = [{ actorKey: "G", name: "Ogre", system: at(8) }, { actorKey: "H", name: "Imp", system: at(4) }];
+    expect(stressPoolChoices(config, holders, "H").map(c => [c.group, c.traitId, c.size])).toEqual([
+      ["own", `H#${typeId}`, 4], ["stress", `G#${typeId}`, 8]
+    ]);
+  });
+});
+
+describe("Extras, mobs and bosses lose dice to stress (pp. 116–118; RQ-075 A)", () => {
+  const hitOn = (h, current, incoming) => {
+    const system = current ? apply(h.system, { [h.stress.id]: { entries: [{ id: "s000000000000002", defId: h.typeId, name: "Fatigue", dice: [current] }] } }) : h.system;
+    return { system, hit: takeStressChanges(h.config, system, { setId: h.stress.id, typeId: h.typeId, incoming }, h.makeId) };
+  };
+
+  it("finds the die to measure against: boss, then mob, then extra", () => {
+    expect(gmcThreat({ traits: {} })).toBeNull();
+    expect(gmcThreat(gmc().system)).toBeNull();
+    expect(gmcThreat(gmc({ block: "boss", dice: [10, 10] }).system)).toMatchObject({ kind: "boss", setId: null });
+    const both = gmc({ block: "mob", dice: [6, 6] }).system;
+    both.blocks.push("extra");
+    both.extraTraitId = "otherTrait000001";
+    expect(gmcThreat(both)).toMatchObject({ kind: "mob" });
+  });
+
+  it("keeps stress that is no larger than a mob's die", () => {
+    const h = gmc({ block: "mob", dice: [6, 6, 6] });
+    const { hit } = hitOn(h, null, 6);
+    expect(hit.value.outcome).toEqual({ stress: 6, stressedOut: false, trauma: null, outOfGame: false });
+    expect(hit.value.freeTraits).toBeUndefined();
+  });
+
+  it("knocks a die off a mob when stress steps up past its die, and removes the stress", () => {
+    const h = gmc({ block: "mob", dice: [6, 6, 6] });
+    const { system, hit } = hitOn(h, 6, 4);
+    expect(hit.value.outcome).toEqual({
+      stress: null, stressedOut: false, trauma: null, outOfGame: false, threat: "mob", lostDie: 6, defeated: false
+    });
+    expect(hit.value.traits[h.stress.id].entries[0]).toMatchObject({ dice: [] });
+    expect(hit.value.freeTraits).toEqual([{ id: "threatTrait00001", name: "Threat", dice: [6, 6] }, system.freeTraits[1]]);
+    expect(system.freeTraits[0].dice).toEqual([6, 6, 6]);
+  });
+
+  it("knocks a die off when new stress is larger than the die, and takes the mob out with its last die", () => {
+    const h = gmc({ block: "mob", dice: [8] });
+    const { hit } = hitOn(h, null, 10);
+    expect(hit.value.outcome).toMatchObject({ lostDie: 8, defeated: true, stressedOut: false });
+    expect(hit.value.traits[h.stress.id].entries).toEqual([]);
+    const after = applyGmc(h.system, hit.value);
+    expect(takeStressChanges(h.config, after, { setId: h.stress.id, typeId: h.typeId, incoming: 6 }, h.makeId))
+      .toEqual({ ok: false, code: "THREAT_DEFEATED" });
+  });
+
+  it("knocks a die off a boss whose d12 stress steps past d12 instead of stressing it out (p. 118)", () => {
+    const h = gmc({ block: "boss", dice: [12, 12, 12], trauma: true });
+    const { hit } = hitOn(h, 12, 6);
+    expect(hit.value.outcome).toMatchObject({ threat: "boss", lostDie: 12, defeated: false, stressedOut: false, trauma: null });
+    expect(hit.value.traits[h.trauma.id]).toBeUndefined();
+  });
+
+  it("uses the one rated entry of the Mob trait set when that set is a block", () => {
+    const h = gmc({ block: DEFAULT_MOB_SET });
+    h.system.traits[DEFAULT_MOB_SET] = { entries: [{ id: "mobEntry00000001", defId: null, name: "Goons", dice: [6, 6] }] };
+    const { hit } = hitOn(h, null, 8);
+    expect(hit.value.traits[DEFAULT_MOB_SET].entries[0].dice).toEqual([6]);
+    expect(hit.value.freeTraits).toBeUndefined();
+    h.system.traits[DEFAULT_MOB_SET].entries.push({ id: "mobEntry00000002", defId: null, name: "More", dice: [6] });
+    expect(hitOn(h, null, 8).hit).toEqual({ ok: false, code: "AMBIGUOUS_MOB_TRAIT" });
+  });
+
+  it("leaves mixed dice to the GM when the stress falls between them", () => {
+    const h = gmc({ block: "boss", dice: [10, 6] });
+    expect(hitOn(h, null, 8).hit).toEqual({ ok: false, code: "MIXED_THREAT_RATING" });
+    expect(hitOn(h, null, 12).hit).toEqual({ ok: false, code: "MIXED_THREAT_RATING" });
+    expect(hitOn(h, null, 6).hit.value.outcome.stress).toBe(6);
+  });
+
+  it("takes an extra out when stress is larger than its die (p. 116)", () => {
+    const h = gmc({ block: "extra", dice: [8] });
+    expect(hitOn(h, null, 8).hit.value.outcome).toEqual({ stress: 8, stressedOut: false, trauma: null, outOfGame: false });
+    const { hit } = hitOn(h, 8, 6);
+    expect(hit.value.outcome).toEqual({ stress: 10, stressedOut: true, takenOut: true, trauma: null, outOfGame: false });
+    expect(hit.value.traits[h.stress.id].entries[0]).toMatchObject({ dice: [10], takenOut: true });
+    expect(harmStatus(h.config, apply(h.system, hit.value.traits)).stressedOut).toBe(true);
+    expect(hit.value.freeTraits).toBeUndefined();
+  });
+
+  it("follows the usual stress-out for an extra whose stress steps past d12, and refuses an extra with no die", () => {
+    const h = gmc({ block: "extra", dice: [12] });
+    expect(hitOn(h, 12, 4).hit.value.outcome).toEqual({ stress: 12, stressedOut: true, trauma: null, outOfGame: false });
+    const bare = gmc({ block: "extra", dice: [] });
+    expect(hitOn(bare, null, 4).hit).toEqual({ ok: false, code: "NO_THREAT_DIE" });
   });
 });

@@ -3,7 +3,10 @@ import { modEnabled } from "./mods.mjs";
 
 export const DEFAULT_PC_KIND = "cpKindPlayerChar";
 export const DEFAULT_MOB_SET = "cpSetMobTrait000";
-export const GMC_BLOCKS = Object.freeze(["free", "mob", "boss", "sfx"]);
+export const GMC_BLOCKS = Object.freeze(["free", "mob", "boss", "extra", "sfx"]);
+
+/** The GMC blocks that hold one special free trait, named by `<block>TraitId` (pp. 116–118). */
+export const GMC_TRAIT_BLOCKS = Object.freeze(["mob", "boss", "extra"]);
 
 /** Older worlds can already have a renamed or customized PC kind with this stable id. */
 export function pcLayoutId(config) {
@@ -14,21 +17,27 @@ export function pcLayoutId(config) {
 export function actorLayout(type, system, config) {
   if ( type === "gmc" ) {
     const blocks = system.blocks ?? [];
+    // A Stress or Trauma block shows only while its mod is on, as on the PC layout (RQ-075).
+    const hidden = new Set(hiddenHarmSets(config).map(set => set.id));
     return {
-      id: null, name: "", traitSetIds: blocks.filter(id => !GMC_BLOCKS.includes(id)),
-      freeTraits: blocks.some(id => ["free", "mob", "boss"].includes(id))
+      id: null, name: "", traitSetIds: blocks.filter(id => !GMC_BLOCKS.includes(id) && !hidden.has(id)),
+      freeTraits: blocks.some(id => ["free", ...GMC_TRAIT_BLOCKS].includes(id))
     };
   }
   const id = type === "pc" ? pcLayoutId(config) : system.kindId;
   const kind = config.actorKinds.find(kind => kind.id === id) ?? null;
   if ( !kind || type !== "pc" ) return kind;
   const alternates = modEnabled(config, "statementsAsDistinctionAlternates");
-  const stress = modEnabled(config, "stress");
-  const trauma = stress && modEnabled(config, "trauma");
-  const hidden = config.traitSets.filter(set => (alternates && set.role === "distinctions")
-    || (!stress && set.features?.stress) || (!trauma && set.features?.trauma));
+  const hidden = [...config.traitSets.filter(set => alternates && set.role === "distinctions"), ...hiddenHarmSets(config)];
   const hiddenIds = new Set(hidden.map(set => set.id));
   return { ...kind, traitSetIds: kind.traitSetIds.filter(id => !hiddenIds.has(id)) };
+}
+
+/** The Stress sets while Stress is off, and the Trauma sets while Stress or Trauma is off. */
+function hiddenHarmSets(config) {
+  const stress = modEnabled(config, "stress");
+  const trauma = stress && modEnabled(config, "trauma");
+  return (config.traitSets ?? []).filter(set => (!stress && set.features?.stress) || (!trauma && set.features?.trauma));
 }
 
 /** A GMC converted by copying keeps the source kind's visible sets, including empty fixed sets. */
@@ -43,7 +52,7 @@ export function addGmcBlock(system, config, block, makeId, label) {
   if ( system.blocks.includes(block) ) return null;
   if ( !GMC_BLOCKS.includes(block) && !config.traitSets.some(set => set.id === block) ) return null;
   const changes = { blocks: [...system.blocks, block] };
-  if ( block === "mob" || block === "boss" ) {
+  if ( GMC_TRAIT_BLOCKS.includes(block) ) {
     const field = block + "TraitId";
     if ( !system.freeTraits.some(entry => entry.id === system[field]) ) {
       const id = makeId();
