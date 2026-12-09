@@ -3,7 +3,7 @@ import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import { DEFAULT_MOB_SET, actorLayout } from "../../module/rules/actor-layout.mjs";
 import {
-  endStressedOutChanges, gmcThreat, harmStatus, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressedOutRoll, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
+  endStressedOutChanges, gmcThreat, harmStatus, opposingGmcKeys, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressedOutRoll, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -602,5 +602,37 @@ describe("Extras, mobs and bosses lose dice to stress (pp. 116–118; RQ-075 A)"
     expect(hitOn(h, 12, 4).hit.value.outcome).toEqual({ stress: 12, stressedOut: true, trauma: null, outOfGame: false });
     const bare = gmc({ block: "extra", dice: [] });
     expect(hitOn(bare, null, 4).hit).toEqual({ ok: false, code: "NO_THREAT_DIE" });
+  });
+});
+
+describe("opposingGmcKeys (RQ-076 A)", () => {
+  const sides = (opposing) => [
+    { key: "initiator", actorKey: "Actor.ana", gmc: false },
+    { key: "opposition", ...opposing }
+  ];
+
+  it("is the GMC on the other side of the card", () => {
+    expect(opposingGmcKeys({ side: "initiator", sides: sides({ actorKey: "Actor.drake", gmc: true }) }, ["Actor.kobold"]))
+      .toEqual(["Actor.drake"]);
+  });
+
+  it("is no GMC when a PC is on the other side", () => {
+    expect(opposingGmcKeys({ side: "initiator", sides: sides({ actorKey: "Actor.bren", gmc: false }) }, ["Actor.kobold"]))
+      .toEqual([]);
+  });
+
+  it("falls back to the scene's GMCs when the other side has no character or there is no card", () => {
+    expect(opposingGmcKeys({ side: "roller", sides: [
+      { key: "roller", actorKey: "Actor.ana", gmc: false }, { key: "setter", actorKey: null, gmc: false }
+    ] }, ["Actor.kobold", "Actor.ratkin", "Actor.kobold"])).toEqual(["Actor.kobold", "Actor.ratkin"]);
+    expect(opposingGmcKeys(null, ["Actor.kobold"])).toEqual(["Actor.kobold"]);
+    expect(opposingGmcKeys(null, null)).toEqual([]);
+  });
+
+  it("reads the rolling side's opposition, whichever side rolls", () => {
+    const card = { side: "opposition", sides: [
+      { key: "initiator", actorKey: "Scene.s.Token.t.Actor.drake", gmc: true }, { key: "opposition", actorKey: "Actor.ana", gmc: false }
+    ] };
+    expect(opposingGmcKeys(card, [])).toEqual(["Scene.s.Token.t.Actor.drake"]);
   });
 });

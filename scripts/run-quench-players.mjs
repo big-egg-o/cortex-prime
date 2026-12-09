@@ -125,6 +125,83 @@ async function checkStaticTest(gm, roller, observer, rollerId) {
   }
 }
 
+/**
+ * RQ-076: player 1, rolling against a GMC they can't observe, is offered that GMC's stress and
+ * complications in the pool builder, and not those of a GMC that isn't opposing them.
+ */
+async function checkOpposingGmcStress(gm, roller, rollerId) {
+  const SETTINGS = "/systems/cortex-prime/module/config/settings.mjs";
+  const fixtures = await gm.evaluate(async ([settingsPath, ownerId]) => {
+    const { getGameConfig, setGameConfig } = await import(settingsPath);
+    const { addHarmTrack } = await import("/systems/cortex-prime/module/config/game-config-draft.mjs");
+    const { handleContestQuery } = await import("/systems/cortex-prime/module/contest/relay.mjs");
+    const { sendTraitStoreRequest } = await import("/systems/cortex-prime/module/assets/trait-store.mjs");
+    const saved = getGameConfig();
+    const config = addHarmTrack(foundry.utils.deepClone(saved), "stress", "Strain", () => foundry.utils.randomID(16));
+    const set = config.traitSets.at(-1);
+    const typeId = set.traits[0].id;
+    const configured = await setGameConfig(config);
+    if ( !configured.ok ) throw new Error(configured.code);
+    const strained = name => Actor.implementation.create({
+      name, type: "gmc", system: { blocks: [set.id], traits: { [set.id]: { entries: [{ id: foundry.utils.randomID(16), defId: typeId, dice: [10] }] } } }
+    });
+    const pc = await Actor.implementation.create({
+      name: "[Players smoke] Hero", type: "pc", ownership: { [ownerId]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER }
+    });
+    const foe = await strained("[Players smoke] Chained foe");
+    const bystander = await strained("[Players smoke] Bystander");
+    const complicationId = foundry.utils.randomID(16);
+    const added = await sendTraitStoreRequest("addComplication", {
+      id: complicationId, name: "Chained Down", size: 8, holder: { kind: "actor", actorId: foe.uuid }
+    });
+    const started = await handleContestQuery({ action: "start", type: "contest", sides: [
+      { key: "initiator", userId: ownerId, actorUuid: pc.uuid, label: "Hero" },
+      { key: "opposition", userId: null, actorUuid: foe.uuid, label: "Chained foe" }
+    ] }, { user: game.user });
+    return {
+      saved, typeId, complicationId, added: added.ok, started: started.ok ? started.value.messageId : null,
+      pcId: pc.id, foe: { id: foe.id, uuid: foe.uuid }, bystander: { id: bystander.id, uuid: bystander.uuid }
+    };
+  }, [SETTINGS, rollerId]);
+  try {
+    check("the GM sets up a contest against a GMC with stress and a complication", Boolean(fixtures.started && fixtures.added), fixtures);
+    if ( !fixtures.started ) return;
+    await seesRevision(roller, fixtures.started, 0);
+    const offered = await roller.evaluate(async ([messageId, foe]) => {
+      const { openPoolBuilderFor } = await import("/systems/cortex-prime/module/apps/pool-builder.mjs");
+      await game.user.unsetFlag("cortex-prime", "pool");
+      const builder = await openPoolBuilderFor({ messageId, side: "initiator", rollIndex: 0 });
+      try {
+        const context = await builder._prepareContext({});
+        const traits = context.temporaryTraits.flatMap(group => group.traits);
+        const added = await builder.addTemporaryTrait(`${foe.uuid}#${foe.typeId}`);
+        return {
+          observer: game.actors.get(foe.id)?.testUserPermission(game.user, "OBSERVER") ?? null,
+          names: traits.map(t => `${t.name} d${t.size}`), added, pool: builder.pool.map(d => d.source?.kind)
+        };
+      } finally {
+        await builder.close();
+        await game.user.unsetFlag("cortex-prime", "pool");
+      }
+    }, [fixtures.started, { ...fixtures.foe, typeId: fixtures.typeId }]);
+    check("player 1 can't observe the opposing GMC", offered.observer === false, offered);
+    check("player 1 is offered the opposing GMC's stress", offered.names.some(n => n.startsWith("[Players smoke] Chained foe: ") && n.endsWith(" d10")), offered.names);
+    check("player 1 is offered the opposing GMC's complication", offered.names.includes("Chained Down d8"), offered.names);
+    check("player 1 isn't offered a GMC that isn't opposing them", !offered.names.some(n => n.includes("Bystander")), offered.names);
+    check("player 1 adds the GMC's stress to their pool", offered.added === true && offered.pool.includes("stress"), offered);
+  } finally {
+    await gm.evaluate(async ([settingsPath, f]) => {
+      const { setGameConfig } = await import(settingsPath);
+      const { sendTraitStoreRequest } = await import("/systems/cortex-prime/module/assets/trait-store.mjs");
+      if ( f.added ) await sendTraitStoreRequest("remove", { traitId: f.complicationId });
+      if ( f.started ) await game.messages.get(f.started)?.delete();
+      const ids = [f.pcId, f.foe.id, f.bystander.id].filter(id => game.actors.has(id));
+      if ( ids.length ) await Actor.implementation.deleteDocuments(ids);
+      await setGameConfig(f.saved);
+    }, [SETTINGS, fixtures]);
+  }
+}
+
 /** Remove only the contest, ledger and PC created by this smoke run. */
 async function removeContestFixtures(gm, messageId, actorId) {
   await gm.evaluate(async ([id, pcId]) => {
@@ -157,6 +234,7 @@ async function main() {
     }
     console.log("Three sessions ready.\n");
     await checkStaticTest(gm, p1, p2, p1Id);
+    await checkOpposingGmcStress(gm, p1, p1Id);
 
     // Starting: the message is the GM's, and its starter is the player the server reports.
     pc = await gm.evaluate(async owner => {

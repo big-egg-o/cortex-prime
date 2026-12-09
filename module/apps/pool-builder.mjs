@@ -21,13 +21,13 @@ import {
 } from "../rules/index.mjs";
 import { getGameConfig } from "../config/settings.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
-import { contestRecordOf, sideSpeaker } from "../contest/records.mjs";
+import { contestRecordOf, sideActor, sideSpeaker } from "../contest/records.mjs";
 import { openStartDialog } from "../contest/start-dialog.mjs";
 import { postPoolRoll } from "../dice/post-pool-roll.mjs";
 import { prepareNonstandard } from "../dice/pool-roll-card.mjs";
 import { poolPpPreview, rollPpData } from "../plot-points/roll-pp.mjs";
 import { TEMP_TRAIT_CARD_WARNINGS, poolTraitChoices, usedD4ComplicationIds } from "../rules/trait-store.mjs";
-import { PUSHED_STRESS_KIND, pushedStressPoolDie, stressPoolChoices, stressedOutRoll } from "../rules/stress.mjs";
+import { PUSHED_STRESS_KIND, opposingGmcKeys, pushedStressPoolDie, stressPoolChoices, stressedOutRoll } from "../rules/stress.mjs";
 import { DOOM_KIND, doomPoolChoices, doomSpendForContest } from "../rules/doom-pool.mjs";
 import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
 import { modEnabled } from "../rules/mods.mjs";
@@ -279,9 +279,9 @@ function speakerKey(speaker) {
  * @param {string|null} rollerKey
  * @returns {ReturnType<typeof poolTraitChoices>["value"]}
  */
-function traitChoices(rollerKey) {
+function traitChoices(rollerKey, target = null) {
   const choices = poolTraitChoices(getTraitStore(), rollerKey);
-  const extra = [...stressChoices(rollerKey), ...doomChoices()];
+  const extra = [...stressChoices(rollerKey, target), ...doomChoices()];
   if ( choices.ok ) return [...choices.value, ...extra];
   console.warn(`cortex-prime | The temporary traits couldn't be listed: ${choices.code}`);
   return extra;
@@ -297,19 +297,45 @@ function doomChoices() {
 }
 
 /**
- * The stress dice the roller may add (stressPoolChoices; RQ-059, RQ-075): every world PC, every
- * world GMC this user can observe (all of them for a GM), and the roller's own actor when it is an
- * unlinked token's.
+ * The stress dice the roller may add (stressPoolChoices; RQ-059, RQ-075, RQ-076): every world PC,
+ * every world GMC this user can observe (all of them for a GM), the GMC opposing the roll without
+ * any sheet access (opposingGmcKeys), and the roller's own actor when it is an unlinked token's.
+ * Only the stress types of an opposing GMC are read; nothing else of its sheet is shown.
  * @param {string|null} rollerKey
+ * @param {{messageId: string, side: string}|null} [target] - the card the pool is aimed at
  * @returns {ReturnType<typeof stressPoolChoices>}
  */
-function stressChoices(rollerKey) {
+function stressChoices(rollerKey, target = null) {
   const holds = a => (a.type === "pc") || ((a.type === "gmc") && a.testUserPermission(game.user, "OBSERVER"));
   const actors = game.actors.filter(holds);
+  if ( !game.user.isGM ) {
+    for ( const gmc of opposingGmcs(target) ) if ( !actors.some(a => a.uuid === gmc.uuid) ) actors.push(gmc);
+  }
   const roller = rollerKey ? actorFromKey(rollerKey) : null;
   if ( roller && ["pc", "gmc"].includes(roller.type) && !actors.some(a => a.uuid === roller.uuid) ) actors.unshift(roller);
   const holders = actors.map(a => ({ actorKey: a.uuid, name: a.name, system: a.system.toObject() }));
   return stressPoolChoices(getGameConfig(), holders, rollerKey);
+}
+
+/**
+ * The GMCs opposing a roll (RQ-076 A): the other side's GMC on the card the pool is aimed at, or,
+ * where the opposition isn't known, the GMCs of the current scene (a token's own actor for an
+ * unlinked token).
+ * @param {{messageId: string, side: string}|null} target
+ * @returns {Actor[]}
+ */
+function opposingGmcs(target) {
+  const record = target ? contestRecordOf(game.messages.get(target.messageId)) : null;
+  const card = record ? {
+    side: target.side,
+    sides: record.system.sides.map(s => {
+      const actor = sideActor(s);
+      return { key: s.key, actorKey: actor?.uuid ?? null, gmc: actor?.type === "gmc" };
+    })
+  } : null;
+  const sceneActors = (game.scenes?.viewed?.tokens ?? []).map(t => t.actor).filter(a => a?.type === "gmc");
+  const byKey = new Map(sceneActors.map(a => [a.uuid, a]));
+  return opposingGmcKeys(card, [...byKey.keys()]).map(key => byKey.get(key) ?? actorFromKey(key)).filter(a => a?.type === "gmc");
 }
 
 /**
@@ -328,10 +354,10 @@ function poolChoiceKey(die) {
  * @param {string|null} rollerKey
  * @returns {{label: string, traits: object[]}[]}
  */
-function traitSection(pool, rollerKey) {
+function traitSection(pool, rollerKey, target = null) {
   const inPool = new Set(pool.map(poolChoiceKey).filter(Boolean));
   const groups = new Map();
-  for ( const choice of traitChoices(rollerKey) ) {
+  for ( const choice of traitChoices(rollerKey, target) ) {
     if ( !groups.has(choice.group) ) {
       groups.set(choice.group, { label: game.i18n.localize(`CORTEX.Builder.TraitGroups.${choice.group}`), traits: [] });
     }
@@ -507,7 +533,7 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
     return {
       groups: groupBySource(pool),
       summary: poolSummary(pool, destination.speaker),
-      temporaryTraits: traitSection(pool, speakerKey(destination.speaker)),
+      temporaryTraits: traitSection(pool, speakerKey(destination.speaker), destination.stale ? null : this.#target),
       sizes: DIE_SIZES,
       initialLevel: currentLevel ?? DIFFICULTY_LEVELS[0],
       levels: DIFFICULTY_LEVELS.map(level => ({
@@ -646,8 +672,9 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
    * @returns {Promise<boolean>} whether it was added
    */
   async addTemporaryTrait(traitId) {
-    const rollerKey = speakerKey(rollDestination(this.pool, this.#target).speaker);
-    const choice = traitChoices(rollerKey).find(c => c.traitId === traitId);
+    const destination = rollDestination(this.pool, this.#target);
+    const rollerKey = speakerKey(destination.speaker);
+    const choice = traitChoices(rollerKey, destination.stale ? null : this.#target).find(c => c.traitId === traitId);
     if ( !choice ) return refusePoolTrait("TRAIT_NOT_OFFERED");
     if ( this.pool.some(d => poolChoiceKey(d) === traitId) ) return refusePoolTrait("TRAIT_IN_POOL");
     await this.#savePool(pool => {
