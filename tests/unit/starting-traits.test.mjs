@@ -52,11 +52,12 @@ describe("startingFixedTraits", () => {
     expect(startingFixedTraits(newPc(), config, ids())).not.toHaveProperty(SKILLS);
   });
 
-  it("leaves a set the creation data already holds, even an empty one", () => {
-    const pc = { ...newPc(), traits: { [SKILLS]: { entries: [] } } };
-    const added = startingFixedTraits(pc, defaultGameConfig(), ids());
-    expect(added).not.toHaveProperty(SKILLS);
-    expect(added).toHaveProperty(ATTRIBUTES);
+  it("fills nothing when the creation data brings any traits, so a copy matches its original", () => {
+    const withSkills = { ...newPc(), traits: { [SKILLS]: { entries: [] } } };
+    expect(startingFixedTraits(withSkills, defaultGameConfig(), ids())).toEqual({});
+    const entry = { id: "entry00000000099", defId: null, name: "Strength", dice: [10], sfx: [] };
+    const withAttributes = { ...newPc(), traits: { [ATTRIBUTES]: { entries: [entry] } } };
+    expect(startingFixedTraits(withAttributes, defaultGameConfig(), ids())).toEqual({});
   });
 
   it("a stored starting d4 is an ordinary rating, not the fallback", () => {

@@ -59,8 +59,8 @@ export function addGmcBlock(system, config, block, makeId, label) {
  * The fixed-set traits a new PC starts with: for every set of the PC layout that is fixed, has
  * dice and a starting rating, and that the new PC holds nothing for yet, one entry per definition
  * at that rating. A set without a starting rating gets nothing, so its traits keep counting as
- * the set's fallback die (Traits & Trait Sets rule 8, p. 47). A set the creation data already
- * holds, even empty, is left as it is, so a copied or imported PC keeps its own traits.
+ * the set's fallback die (Traits & Trait Sets rule 8, p. 47). Only a PC created without any
+ * traits is filled: a copied, converted or imported PC keeps exactly the traits it brings.
  * @param {object} system - the new PC's system data, as plain data
  * @param {object} config - the game configuration
  * @param {() => string} makeId - makes the id of a new entry
@@ -69,9 +69,9 @@ export function addGmcBlock(system, config, block, makeId, label) {
 export function startingFixedTraits(system, config, makeId) {
   const layout = actorLayout("pc", system ?? {}, config);
   const held = system?.traits ?? {};
+  if ( Object.keys(held).length ) return {};
   const added = {};
   for ( const setId of layout?.traitSetIds ?? [] ) {
-    if ( Object.hasOwn(held, setId) ) continue;
     const set = config.traitSets.find(s => s.id === setId);
     if ( (set?.list !== "fixed") || (set.hasDice !== true) || !DIE_SIZES.includes(set.startingRating) ) continue;
     const defs = (set.traits ?? []).filter(def => typeof def?.id === "string");

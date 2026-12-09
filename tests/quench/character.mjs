@@ -227,12 +227,13 @@ export function registerCharacterBatch(quench) {
           }
         });
 
-        it("keeps the sets the creation data brings", async () => {
+        it("keeps exactly the traits the creation data brings", async () => {
           const entry = { id: newId(), defId: FIGHT, name: "Fight", dice: [10], sfx: [] };
           const pc = await createPc({ traits: { [SKILLS]: { entries: [entry] } } });
           const skills = pc.system.toObject().traits[SKILLS].entries;
           assert.lengthOf(skills, 1);
           assert.deepEqual(skills[0].dice, [10]);
+          assert.notProperty(pc.system.toObject().traits, ATTRIBUTES);
         });
       });
 
