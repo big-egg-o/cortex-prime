@@ -318,7 +318,7 @@ export function registerContestStartBatch(quench) {
             assert.isFalse(card.blind);
             assert.equal(card.speaker.actor, ayla.id);
             assert.isNull(builder.target);
-            assert.lengthOf(builder.pool, 1, "the pool is kept (ADR-012)");
+            assert.lengthOf(builder.pool, 0, "the pool empties after the roll (DP-PT1)");
           } finally {
             await game.settings.set("core", "messageMode", mode);
             await builder.close();
