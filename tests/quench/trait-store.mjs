@@ -678,7 +678,7 @@ export function registerTraitStoreBatch(quench) {
             assert.isTrue(offer.stress);
             assert.isNull(offer.test, "the GM's answers aren't shown to the player");
             assert.equal(offer.text, game.i18n.format("CORTEX.PlotPoints.StayIn.Stress", { sizes: "d8" }));
-            assert.deepEqual(await asPlayer(message, { overflowApplies: false, gmSize: 6 }), { ok: false, code: "PP_GM_ONLY" });
+            assert.deepEqual(await asPlayer(message, { overflowApplies: false, usedAgainst: [message.system.flow.oppositionEffects[0].id] }), { ok: false, code: "PP_GM_ONLY" });
             const taken = await asPlayer(message, {});
             assert.isTrue(taken.ok, taken.code);
             assert.deepInclude(contestPpRecord(message).stayIn, { side: "roller", route: "stress", stress: true, userId: player.id });
