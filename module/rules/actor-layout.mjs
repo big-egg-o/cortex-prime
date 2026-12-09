@@ -1,5 +1,6 @@
 /** The shared PC layout and the blocks a GM has put on one GMC (ADR-055). */
 import { modEnabled } from "./mods.mjs";
+import { DIE_SIZES } from "./types.mjs";
 
 export const DEFAULT_PC_KIND = "cpKindPlayerChar";
 export const DEFAULT_MOB_SET = "cpSetMobTrait000";
@@ -72,6 +73,34 @@ export function addGmcBlock(system, config, block, makeId, label) {
     }
   }
   return changes;
+}
+
+/**
+ * The fixed-set traits a new PC starts with: for every set of the PC layout that is fixed, has
+ * dice and a starting rating, and that the new PC holds nothing for yet, one entry per definition
+ * at that rating. A set without a starting rating gets nothing, so its traits keep counting as
+ * the set's fallback die (Traits & Trait Sets rule 8, p. 47). Only a PC created without any
+ * traits is filled: a copied, converted or imported PC keeps exactly the traits it brings.
+ * @param {object} system - the new PC's system data, as plain data
+ * @param {object} config - the game configuration
+ * @param {() => string} makeId - makes the id of a new entry
+ * @returns {Record<string, {entries: object[]}>} the sets to add, by id; empty when none
+ */
+export function startingFixedTraits(system, config, makeId) {
+  const layout = actorLayout("pc", system ?? {}, config);
+  const held = system?.traits ?? {};
+  if ( Object.keys(held).length ) return {};
+  const added = {};
+  for ( const setId of layout?.traitSetIds ?? [] ) {
+    const set = config.traitSets.find(s => s.id === setId);
+    if ( (set?.list !== "fixed") || (set.hasDice !== true) || !DIE_SIZES.includes(set.startingRating) ) continue;
+    const defs = (set.traits ?? []).filter(def => typeof def?.id === "string");
+    if ( !defs.length ) continue;
+    added[setId] = {
+      entries: defs.map(def => ({ id: makeId(), defId: def.id, name: def.name, dice: [set.startingRating], sfx: [] }))
+    };
+  }
+  return added;
 }
 
 /** Actor types that may still be stored but that no one can create any more. */
