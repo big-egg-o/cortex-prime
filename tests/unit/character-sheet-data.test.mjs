@@ -9,6 +9,7 @@ import {
   storesNoTraits, traitChangesFromInputs
 } from "../../module/apps/character-sheet-data.mjs";
 import { defaultGameConfig, traitSetById } from "../../module/rules/game-config.mjs";
+import { LEGACY_MOB_KIND } from "../../module/rules/actor-layout.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const lang = JSON.parse(readFileSync(resolve(ROOT, "lang/en.json"), "utf8"));
@@ -162,7 +163,10 @@ describe("characterSheetView", () => {
       [4, "d4", false], [6, "d6", false], [8, "d8", true], [10, "d10", false], [12, "d12", false]
     ]);
 
-    const mob = characterSheetView(mobSystem(), defaultGameConfig()).sets[0].traits[0];
+    // A world that stored the earlier defaults' Mob kind (LEGACY_MOB_KIND) still shows it.
+    const stored = defaultGameConfig();
+    stored.actorKinds.push({ ...LEGACY_MOB_KIND, traitSetIds: [...LEGACY_MOB_KIND.traitSetIds] });
+    const mob = characterSheetView(mobSystem(), stored).sets[0].traits[0];
     expect(mob.slots.map(s => [s.index, s.value, s.adds])).toEqual([[0, 6, false], [1, 6, false], [2, null, true]]);
   });
 

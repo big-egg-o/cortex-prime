@@ -5,6 +5,16 @@ export const DEFAULT_PC_KIND = "cpKindPlayerChar";
 export const DEFAULT_MOB_SET = "cpSetMobTrait000";
 export const GMC_BLOCKS = Object.freeze(["free", "mob", "boss", "sfx"]);
 
+/**
+ * The Mob kind that earlier default configurations had: the mob trait set and free traits. New
+ * worlds no longer get it, since a GMC's mob block does the same job; worlds that stored it keep
+ * it, and a classic character of this kind still converts with these blocks if the world's
+ * configuration no longer has the kind.
+ */
+export const LEGACY_MOB_KIND = Object.freeze({
+  id: "cpKindMob0000000", name: "Mob", traitSetIds: Object.freeze([DEFAULT_MOB_SET]), freeTraits: true
+});
+
 /** Older worlds can already have a renamed or customized PC kind with this stable id. */
 export function pcLayoutId(config) {
   return config.pcKindId === undefined ? DEFAULT_PC_KIND : config.pcKindId;
@@ -33,7 +43,8 @@ export function actorLayout(type, system, config) {
 
 /** A GMC converted by copying keeps the source kind's visible sets, including empty fixed sets. */
 export function blocksFromCharacter(system, config) {
-  const kind = actorLayout("character", system, config);
+  const kind = actorLayout("character", system, config)
+    ?? ((system.kindId === LEGACY_MOB_KIND.id) ? LEGACY_MOB_KIND : null);
   const sets = kind ? kind.traitSetIds : Object.keys(system.traits ?? {});
   return [...sets, ...((kind?.freeTraits ?? Boolean(system.freeTraits?.length)) ? ["free"] : [])];
 }
