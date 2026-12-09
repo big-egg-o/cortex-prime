@@ -546,6 +546,25 @@ export function stressPoolChoices(config, holders, rollerKey) {
   return [...own, ...others];
 }
 
+/**
+ * The GMCs whose stress a player may add to a pool without access to their sheets (RQ-076 A): the
+ * GMC that opposes the roll. On a test or contest card that is the other side's character, when
+ * it is a GMC; a PC on the other side means no GMC. Where the opposition isn't known, because the
+ * pool isn't aimed at a card or the other side has no character, it is the GMCs in the current
+ * scene. A GM sees every GMC anyway, so this only widens what a player is offered.
+ * @param {{side: string, sides: {key: string, actorKey: string|null, gmc: boolean}[]}|null} card -
+ *   the card the pool is aimed at and the rolling side, or null
+ * @param {string[]} sceneGmcKeys - the actor keys of the GMCs in the current scene
+ * @returns {string[]} actor keys, each once
+ */
+export function opposingGmcKeys(card, sceneGmcKeys) {
+  const scene = Array.isArray(sceneGmcKeys) ? sceneGmcKeys.filter(k => typeof k === "string") : [];
+  const others = (card && Array.isArray(card.sides))
+    ? card.sides.filter(s => s && (s.key !== card.side) && (typeof s.actorKey === "string") && s.actorKey) : [];
+  const keys = others.length ? others.filter(s => s.gmc === true).map(s => s.actorKey) : scene;
+  return [...new Set(keys)];
+}
+
 /** The track a recovery test is about: a stress type or a trauma type (Handbook pp. 40–41). */
 export const RECOVERY_TRACKS = Object.freeze(["stress", "trauma"]);
 
