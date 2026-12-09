@@ -27,7 +27,7 @@ import { postPoolRoll } from "../dice/post-pool-roll.mjs";
 import { prepareNonstandard } from "../dice/pool-roll-card.mjs";
 import { poolPpPreview, rollPpData } from "../plot-points/roll-pp.mjs";
 import { TEMP_TRAIT_CARD_WARNINGS, poolTraitChoices, usedD4ComplicationIds } from "../rules/trait-store.mjs";
-import { PUSHED_STRESS_KIND, pushedStressPoolDie, stressPoolChoices } from "../rules/stress.mjs";
+import { PUSHED_STRESS_KIND, pushedStressPoolDie, stressPoolChoices, stressedOutRoll } from "../rules/stress.mjs";
 import { DOOM_KIND, doomPoolChoices, doomSpendForContest } from "../rules/doom-pool.mjs";
 import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
 import { modEnabled } from "../rules/mods.mjs";
@@ -377,8 +377,29 @@ function targetKey(target) {
   return target ? `${target.messageId}/${target.side}/${target.rollIndex}` : "";
 }
 
+/**
+ * Whether the roll's speaker is a stressed-out PC (ST-PT2; p. 40): a player can't roll for it, and a
+ * GM may roll anyway. Null when the speaker isn't held back.
+ * @param {object} speaker
+ * @returns {{blocked: boolean, text: string}|null}
+ */
+function stressedOutHold(speaker) {
+  const actor = speaker ? ChatMessage.implementation.getSpeakerActor(speaker) : null;
+  const hold = actor ? stressedOutRoll(getGameConfig(), actor.type, actor.system?.toObject?.() ?? null, game.user.isGM) : null;
+  if ( !hold ) return null;
+  const blocked = hold === "blocked";
+  return { blocked, text: game.i18n.format(blocked ? "CORTEX.Builder.StressedOut" : "CORTEX.Builder.StressedOutGm", { name: actor.name }) };
+}
+
 /** Resolve both the visible destination and the speaker from the same pool and request. */
 function rollDestination(pool, target) {
+  const destination = destinationOf(pool, target);
+  if ( !destination.stale ) destination.stressedOut = stressedOutHold(destination.speaker);
+  return destination;
+}
+
+/** rollDestination without the stressed-out check. */
+function destinationOf(pool, target) {
   const fit = target && targetFit(target);
   if ( target && !fit ) return { banner: game.i18n.localize("CORTEX.Builder.StaleTarget"), stale: true };
   if ( fit ) {
@@ -495,8 +516,9 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
       targeted: Boolean(this.#target), targetKey: targetKey(this.#target), destination,
       buttons: [{
         type: "button", action: "rollPool", icon: "fa-solid fa-dice",
-        label: (destination.toBeat != null) ? game.i18n.format("CORTEX.Contest.Card.RollToBeat", { total: destination.toBeat }) : "CORTEX.Builder.Roll",
-        disabled: pool.length === 0
+        label: destination.stressedOut ? "CORTEX.Builder.RollAnyway"
+          : (destination.toBeat != null) ? game.i18n.format("CORTEX.Contest.Card.RollToBeat", { total: destination.toBeat }) : "CORTEX.Builder.Roll",
+        disabled: (pool.length === 0) || (destination.stressedOut?.blocked === true)
       }]
     };
   }
@@ -577,6 +599,10 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
       this.#target = null;
       ui.notifications.warn(game.i18n.localize("CORTEX.Builder.TargetGone"));
       Hooks.callAll("cortexPrimePoolDestinationChanged");
+      return;
+    }
+    if ( destination.stressedOut?.blocked ) {
+      ui.notifications.warn(destination.stressedOut.text);
       return;
     }
     // Doom Pool (MOD, p. 32, rule 7): doom dice added to a contest pool leave the doom pool first.

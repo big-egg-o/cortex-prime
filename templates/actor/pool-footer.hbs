@@ -19,8 +19,9 @@
   </div>
   <div class="cp-roll-actions">
     <span>{{ pool.destination.banner }}</span>
+    {{#if pool.destination.stressedOut}}<span class="cp-stressed-out" role="alert">{{ pool.destination.stressedOut.text }}</span>{{/if}}
     <button type="button" data-action="reviewPool"><i class="fa-solid fa-dice" inert></i>{{ localize "CORTEX.Sheet.Design.Review" }}</button>
-    {{#if pool.groups.length}}<button type="button" data-action="rollSheetPool" data-target-key="{{ pool.targetKey }}"><i class="fa-solid fa-dice-d20" inert></i>{{ localize "CORTEX.Builder.Roll" }}</button>{{/if}}
+    {{#if pool.groups.length}}<button type="button" data-action="rollSheetPool" data-target-key="{{ pool.targetKey }}"{{#if pool.destination.stressedOut.blocked}} disabled{{/if}}><i class="fa-solid fa-dice-d20" inert></i>{{#if pool.destination.stressedOut}}{{ localize "CORTEX.Builder.RollAnyway" }}{{else}}{{ localize "CORTEX.Builder.Roll" }}{{/if}}</button>{{/if}}
   </div>
 </footer>
 {{/if}}

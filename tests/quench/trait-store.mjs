@@ -10,7 +10,7 @@ import {
 } from "../../module/assets/trait-store.mjs";
 import { BANK_SETTING, getBank } from "../../module/plot-points/accounts.mjs";
 import TraitTrackerApp, { knownHolders } from "../../module/apps/trait-tracker-app.mjs";
-import { addTraitToPool, openPoolBuilder, pushStressToPool } from "../../module/apps/pool-builder.mjs";
+import { addTraitToPool, openPoolBuilder, openPoolBuilderFor, pushStressToPool } from "../../module/apps/pool-builder.mjs";
 import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { stressPoolChoices } from "../../module/rules/stress.mjs";
 import { GAME_CONFIG_SETTING, getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
@@ -23,6 +23,8 @@ import { rollPpData, settleRollPp } from "../../module/plot-points/roll-pp.mjs";
 import { ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitContext, cardTraitFacts } from "../../module/assets/card-traits.mjs";
 import ActorTraitsApp from "../../module/apps/actor-traits-app.mjs";
 import { handleContestQuery } from "../../module/contest/relay.mjs";
+import { prepareContestCardContext } from "../../module/contest/contest-card.mjs";
+import { contestPpRecord } from "../../module/plot-points/contest-pp.mjs";
 import { initialSystem } from "../../module/data/chat/contest-mapping.mjs";
 import { applyResults, buildPool, createContest, resolve } from "../../module/rules/index.mjs";
 import { POOL_ROLL_SCHEMA_VERSION } from "../../module/data/chat/pool-roll.mjs";
@@ -518,6 +520,23 @@ export function registerTraitStoreBatch(quench) {
           key: o.key, target: { kind: "new", id: foundry.utils.randomID(16), name: `Hurt ${o.key}` }
         }));
 
+        /** A test for `pc` against the GM's difficulty roll: d10:7, d8:6 for 13, the d8 that rolled 2 as effect die. */
+        async function rolledTest(pc) {
+          const pool = buildPool([10, 8, 8].map((size, i) => ({ size, source: { kind: "trait", label: `Die ${i + 1}` } })));
+          const rolled = applyResults(pool, [7, 6, 2]);
+          const selection = {
+            totalIds: [rolled[0].id, rolled[1].id], effectDieIds: [rolled[2].id], extraResultsPaid: 0, extraEffectDicePaid: 0, keepLimit: 2
+          };
+          const card = await ChatMessage.implementation.create({ type: "poolRoll", system: {
+            schemaVersion: POOL_ROLL_SCHEMA_VERSION, pool, rolled, selection, resolution: resolve(rolled, selection), state: "resolved"
+          } });
+          const started = await handleContestQuery({
+            action: "start", type: "test", difficultyMessageId: card.id, difficultyLevel: null, sides: [side("roller", pc), side("setter")]
+          }, { user: game.user });
+          assert.isTrue(started.ok, started.code);
+          return game.messages.get(started.value.messageId);
+        }
+
         async function startTest(pc, difficulty) {
           const started = await handleContestQuery({
             action: "start", type: "test", difficulty, sides: [side("roller", pc), side("setter")]
@@ -607,20 +626,7 @@ export function registerTraitStoreBatch(quench) {
           await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, harm);
           try {
             const pc = await createActor("pc", "Ana", { plotPoints: 1 });
-            // The GM's difficulty roll: d10:7, d8:6 for 13, the d8 that rolled 2 as effect die.
-            const pool = buildPool([10, 8, 8].map((size, i) => ({ size, source: { kind: "trait", label: `Die ${i + 1}` } })));
-            const rolled = applyResults(pool, [7, 6, 2]);
-            const selection = {
-              totalIds: [rolled[0].id, rolled[1].id], effectDieIds: [rolled[2].id], extraResultsPaid: 0, extraEffectDicePaid: 0, keepLimit: 2
-            };
-            const card = await ChatMessage.implementation.create({ type: "poolRoll", system: {
-              schemaVersion: POOL_ROLL_SCHEMA_VERSION, pool, rolled, selection, resolution: resolve(rolled, selection), state: "resolved"
-            } });
-            const started = await handleContestQuery({
-              action: "start", type: "test", difficultyMessageId: card.id, difficultyLevel: null, sides: [side("roller", pc), side("setter")]
-            }, { user: game.user });
-            assert.isTrue(started.ok, started.code);
-            const message = game.messages.get(started.value.messageId);
+            const message = await rolledTest(pc);
             await act(message, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
             const facts = cardTraitFacts(message, game.user);
             const effectId = message.system.flow.oppositionEffects[0].id;
@@ -643,6 +649,89 @@ export function registerTraitStoreBatch(quench) {
             await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
             assert.deepEqual(cardTraitFacts(message, game.user).offered.map(o => o.key), ["failedTest"], "Stress off: only the d6");
           } finally {
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+          }
+        });
+
+        it("ST-PT1 the owner may take stress instead on a failed high-stakes test; a given consequence retires it", async function() {
+          const player = game.users.find(u => !u.isGM);
+          if ( !player ) this.skip();
+          const config = getGameConfig();
+          const harm = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID(16));
+          const stress = harm.traitSets.find(set => set.features.stress);
+          const typeId = stress.traits[0].id;
+          await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, harm);
+          try {
+            const pc = await createActor("pc", "Ana", { plotPoints: 1 });
+            await pc.update({ [`ownership.${player.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+            const failed = async () => {
+              const message = await rolledTest(pc);
+              await act(message, "set-high-stakes", { highStakes: true });
+              await act(message, "add-roll", { side: "roller", total: 10, effectSizes: [6] });
+              return message;
+            };
+            const asPlayer = (message, payload) => handleContestQuery(
+              { action: "stay-in", messageId: message.id, revision: message.system.revision, payload }, { user: player }
+            );
+            const message = await failed();
+            const offer = prepareContestCardContext(message, player).pp.offer;
+            assert.isTrue(offer.stress);
+            assert.isNull(offer.test, "the GM's answers aren't shown to the player");
+            assert.equal(offer.text, game.i18n.format("CORTEX.PlotPoints.StayIn.Stress", { sizes: "d8" }));
+            assert.deepEqual(await asPlayer(message, { overflowApplies: false, gmSize: 6 }), { ok: false, code: "PP_GM_ONLY" });
+            const taken = await asPlayer(message, {});
+            assert.isTrue(taken.ok, taken.code);
+            assert.deepInclude(contestPpRecord(message).stayIn, { side: "roller", route: "stress", stress: true, userId: player.id });
+            assert.equal(pc.system.plotPoints, 1);
+            assert.notOk(prepareContestCardContext(message, player).pp.offer, "taken once");
+
+            const second = await failed();
+            const effectId = second.system.flow.oppositionEffects[0].id;
+            const given = await sendTraitStoreRequest("applyConsequence", { messageId: second.id, items: [
+              { key: `failedTestHarm:${effectId}`, target: { kind: "stress", setId: stress.id, typeId } }
+            ] });
+            assert.isTrue(given.ok, given.code);
+            assert.notOk(prepareContestCardContext(second, player)?.pp?.offer, "retired for the owner");
+            assert.notOk(prepareContestCardContext(second, game.user)?.pp?.offer, "retired for the GM");
+            assert.deepEqual(await asPlayer(second, {}), { ok: false, code: "PP_CONSEQUENCE_GIVEN" });
+            const gm = await handleContestQuery({ action: "stay-in", messageId: second.id, revision: second.system.revision, payload: {} }, { user: game.user });
+            assert.deepEqual(gm, { ok: false, code: "PP_CONSEQUENCE_GIVEN" });
+          } finally {
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
+          }
+        });
+
+        it("ST-PT2 a stressed-out PC's roll warns the GM, who may roll anyway", async () => {
+          const config = getGameConfig();
+          const harm = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID(16));
+          const stress = harm.traitSets.find(set => set.features.stress);
+          const typeId = stress.traits[0].id;
+          await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, harm);
+          let builder = null;
+          try {
+            const pc = await createActor("pc", "Ana", {
+              traits: { [stress.id]: { entries: [{ id: foundry.utils.randomID(16), defId: typeId, dice: [12], takenOut: true }] } }
+            });
+            const message = await startTest(pc, 9);
+            await game.user.unsetFlag(SYSTEM_ID, "pool");
+            builder = await openPoolBuilderFor({ messageId: message.id, side: "roller", rollIndex: 0 });
+            await builder.addDie(8, "Edge");
+            const context = await builder._prepareContext({});
+            assert.deepEqual(context.destination.stressedOut, {
+              blocked: false, text: game.i18n.format("CORTEX.Builder.StressedOutGm", { name: pc.name })
+            });
+            assert.include(context.buttons[0], { label: "CORTEX.Builder.RollAnyway", disabled: false });
+            assert.isOk(await builder.rollPool([5]), "the GM's override rolls");
+
+            const back = { ...pc.system.toObject().traits[stress.id].entries[0] };
+            delete back.takenOut;
+            await pc.update({ [`system.traits.${stress.id}.entries`]: [back] });
+            const again = await startTest(pc, 9);
+            await builder.aimAt({ messageId: again.id, side: "roller", rollIndex: 0 });
+            assert.isNotOk((await builder._prepareContext({})).destination.stressedOut, "back for a new scene");
+          } finally {
+            await builder?.close();
+            await game.user.unsetFlag(SYSTEM_ID, "pool");
             await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, config);
           }
         });

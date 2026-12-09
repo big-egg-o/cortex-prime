@@ -246,6 +246,21 @@
   flex: none;
 }
 
+/* A stressed-out PC's roll is held back (ST-PT2): the reason, on its own line, in the error colour. */
+.cortex-prime .cp-stressed-out {
+  color: var(--color-level-error);
+  font-weight: bold;
+}
+
+.cortex-prime.pool-builder .window-content .cp-builder-target:has(.cp-stressed-out) {
+  flex-wrap: wrap;
+}
+
+.cortex-prime.pool-builder .window-content .cp-builder-target > .cp-stressed-out {
+  flex-basis: 100%;
+  order: 3;
+}
+
 /* The difficulty helper shares one row, as the add-die row does. */
 .cortex-prime.pool-builder .window-content .cp-difficulty {
   flex-wrap: nowrap;
