@@ -185,7 +185,7 @@ export function prepareNonstandard(system) {
  *     takeOutAvailable: boolean, takeOutLabel: string}|null,
  *   reroll: {active: boolean, canReroll: boolean}|null,
  *   nonstandard: {title: string, reasons: string[], unpriced: string|null}|null,
- *   contestHold: {state: "held"|"sent", note: string}|null, send: boolean, pp: object|null,
+ *   contestHold: {state: "held"|"sent", note: string}|null, send: boolean, confirmLabel: string, pp: object|null,
  *   traits: ReturnType<typeof rollTraitContext>}} `nonstandard`
  *   is shown to everyone who can see the card, in every state (prepareNonstandard); `contestHold`
  *   is set for a card held for or sent to a test or contest (holdOf), and `send` offers Send on a
@@ -271,6 +271,8 @@ export function preparePoolRollCardContext(message) {
     state: hold, note: game.i18n.localize(hold === "held" ? "CORTEX.Chat.Contest.Held" : "CORTEX.Chat.Contest.Sent")
   };
   const send = (hold === "held") && resolvedState && canEdit;
+  // On a held card Confirm also sends it (Dice & Pools DP-PT2); Send stays for a card whose send was refused.
+  const confirmLabel = game.i18n.localize((hold === "held") ? "CORTEX.Chat.ConfirmAndSend" : "CORTEX.Chat.Confirm");
 
   // Controls for stepping an effect die or resolving a pending overflow (rule 22, rule 23):
   // resolved cards only, and only one of the two panels at a time, since the data model has
@@ -302,7 +304,7 @@ export function preparePoolRollCardContext(message) {
 
   return {
     botch, dice, formula, headline, preview, interactive, selection, effectControls, overflowChoice, reroll,
-    nonstandard: prepareNonstandard(system), contestHold, send, pp: prepareRollPp(message, canEdit),
+    nonstandard: prepareNonstandard(system), contestHold, send, confirmLabel, pp: prepareRollPp(message, canEdit),
     traits: rollTraitContext(message)
   };
 }
@@ -381,6 +383,7 @@ function activatePoolRollCardListeners(message, content) {
 
     // Send goes through the GM relay, which checks it like any other request (ADR-027).
     if ( action === "send-roll" ) return sendRollCard(message).catch(notifyCardError);
+    if ( action === "confirm" ) return confirmRollCard(message).catch(notifyCardError);
 
     // Settle tells the user why it was refused; nothing was written then (P4).
     if ( action === "settle-pp" ) {
@@ -397,6 +400,21 @@ function activatePoolRollCardListeners(message, content) {
 
     return applyCardChange(message, { action, ...rest }).catch(notifyCardError);
   });
+}
+
+/**
+ * Confirm, and for a card held for a test or contest also Send, as one action (Dice & Pools
+ * DP-PT2): the selection is confirmed through applyCardChange, then a card that is resolved and
+ * still held goes to its test or contest through sendRollCard. A free card is only confirmed. A
+ * refused send leaves the card resolved and held, with its Send button for another try.
+ * @param {ChatMessage} message - a poolRoll message
+ * @returns {Promise<{ok: boolean, code?: string, value?: object}|void>} the relay's answer, if sent
+ */
+export async function confirmRollCard(message) {
+  await applyCardChange(message, { action: "confirm" });
+  if ( message.system.state !== "resolved" ) return;
+  if ( !canEditPoolRollCard(message) || (holdOf(message) !== "held") ) return;
+  return sendRollCard(message);
 }
 
 /**

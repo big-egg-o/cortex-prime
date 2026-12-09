@@ -270,16 +270,19 @@ export function applyOverflowChoice(rolled, resolution, choice) {
 }
 
 /**
- * The GM's shortcut: the `keep` highest non-hitch results, for the total (rule 12).
+ * The GM's shortcut: the `keep` highest non-hitch results, for the total (rule 12). Where equal
+ * results compete for the last places, the smaller dice go into the total: the total is the
+ * same either way, and the larger dice stay free for the effect (Dice & Pools DP-PT3; a
+ * convenience, the roller still picks freely).
  * @param {import("./types.mjs").RolledDie[]} rolled
  * @param {number} [keep=2]
- * @returns {string[]} die ids, highest result first
+ * @returns {string[]} die ids, highest result first; equal results smaller die first
  */
 export function twoHighest(rolled, keep = 2) {
   return rolled
     .filter(d => !d.hitch && d.state === "available")
     .slice()
-    .sort((a, b) => b.result - a.result)
+    .sort((a, b) => (b.result - a.result) || (a.size - b.size))
     .slice(0, keep)
     .map(d => d.id);
 }
@@ -301,7 +304,8 @@ export function largestEligible(rolled, usedIds) {
 
 /**
  * The suggested selection (Decisions ADR-019): the highest results for the total, as many as
- * the keep limit plus paid extra results allow (rule 12, rule 14, rule 17), then the largest
+ * the keep limit plus paid extra results allow (rule 12, rule 14, rule 17), the smaller die
+ * first among equal results (DP-PT3), then the largest
  * eligible leftover for each effect slot, 1 plus paid extra effect dice (rule 18, rule 21).
  * Filling the total first means it never keeps fewer results than RQ-001 requires; an effect
  * slot with nothing left stays empty, for resolve() to default to a d4 (rule 20). A botch

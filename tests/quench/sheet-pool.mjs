@@ -514,7 +514,7 @@ export function registerSheetPoolBatch(quench) {
           for ( const die of storedRoll(message).pool ) {
             assert.sameMembers(Object.keys(die.source), ["kind", "actorId", "traitId", "label"]);
           }
-          assert.lengthOf(userPool(), 4, "the pool is kept after the roll");
+          assert.lengthOf(userPool(), 0, "the pool empties after the roll (DP-PT1)");
         });
 
         it("warns of the character's missing prime sets when a location's scene distinction shares the pool", async () => {

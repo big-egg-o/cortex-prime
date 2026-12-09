@@ -64,6 +64,35 @@ describe("suggestSelection", () => {
     expect(effectSizes(resolution)).toEqual([10]);
   });
 
+  it("DP-PT3 on a tied best total, puts the smaller die in the total and keeps the larger for the effect", () => {
+    // 7 + 4 makes 11 with either 4; taking the d6's 4 leaves the d10 free.
+    const rolled = rollPool([8, 8, 10, 4, 6], [2, 7, 4, 2, 4]);
+    const { suggestion, resolution } = suggestAndResolve(rolled, counters());
+
+    expect(suggestion).toEqual({ totalIds: [rolled[1].id, rolled[4].id], effectDieIds: [rolled[2].id] });
+    expect(resolution.total).toBe(11);
+    expect(effectSizes(resolution)).toEqual([10]);
+  });
+
+  it("DP-PT3 never lowers the total to free a larger die", () => {
+    // The d12's 5 is the second best result; a smaller die with 4 would cost a point.
+    const rolled = rollPool([6, 12, 4], [6, 5, 4]);
+    const { resolution } = suggestAndResolve(rolled, counters());
+
+    expect(resolution.total).toBe(11);
+    expect(effectSizes(resolution)).toEqual([4]);
+  });
+
+  it("DP-PT3 applies to every kept place and every effect slot", () => {
+    // Three 5s compete for two places once an extra result is paid; the d12 stays out of the total.
+    const rolled = rollPool([12, 8, 6, 10, 4], [5, 5, 5, 9, 2]);
+    const { suggestion, resolution } = suggestAndResolve(rolled, counters({ extraResultsPaid: 1, extraEffectDicePaid: 1 }));
+
+    expect(suggestion.totalIds).toEqual([rolled[3].id, rolled[2].id, rolled[1].id]);
+    expect(resolution.total).toBe(19);
+    expect(effectSizes(resolution)).toEqual([12, 4]);
+  });
+
   it("DP-20 adds the third highest result to the total for one paid extra result", () => {
     const rolled = rollPool([10, 8, 6, 4], [8, 6, 5, 4]);
     const { suggestion, resolution } = suggestAndResolve(rolled, counters({ extraResultsPaid: 1 }));
