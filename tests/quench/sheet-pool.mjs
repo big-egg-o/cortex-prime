@@ -357,6 +357,23 @@ export function registerSheetPoolBatch(quench) {
         });
       });
 
+      describe("a GMC trait of several dice (ST-PT3)", () => {
+        it("one click puts all four d8 of a GMC's free trait into the pool", async () => {
+          const goons = newId();
+          const actor = await createCharacter({ blocks: ["free"], freeTraits: [{ id: goons, name: "Dock Goons", dice: [8, 8, 8, 8] }] },
+            "goons", { type: "gmc" });
+          const sheet = await openSheet(actor);
+          const button = sheet.element.querySelector(`[data-pool-trait-id="${goons}"] [data-action="addToPool"]`);
+          assert.exists(button);
+          const changed = waitForPool(pool => pool.length === 4);
+          button.click();
+          await changed;
+          const pool = userPool();
+          assert.deepEqual(pool.map(d => d.size), [8, 8, 8, 8]);
+          assert.isTrue(pool.every(d => d.source.traitId === goons));
+        });
+      });
+
       describe("adding traits to the pool", () => {
         it("CS-13 Hinder adds one d4, and the builder shows the plot point it gains, unpaid", async () => {
           const { system, smuggler, optimist } = pcSystem();
