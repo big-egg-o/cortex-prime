@@ -365,9 +365,9 @@ export function registerSheetPoolBatch(quench) {
           const sheet = await openSheet(actor);
           const button = sheet.element.querySelector(`[data-pool-trait-id="${goons}"] [data-action="addToPool"]`);
           assert.exists(button);
-          const rendered = nextBuilderRender();
+          const changed = waitForPool(pool => pool.length === 4);
           button.click();
-          await rendered;
+          await changed;
           const pool = userPool();
           assert.deepEqual(pool.map(d => d.size), [8, 8, 8, 8]);
           assert.isTrue(pool.every(d => d.source.traitId === goons));
