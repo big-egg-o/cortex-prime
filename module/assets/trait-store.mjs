@@ -26,7 +26,7 @@ import { ACT_THROUGH_FLAG, ASSET_EFFECTS_FLAG, CONSEQUENCE_FLAG, cardTraitFacts 
 import { TRAIT_SET_MARKS, markedTraitSets } from "../rules/game-config.mjs";
 import { actorLayout } from "../rules/actor-layout.mjs";
 import { getGameConfig, queueWorldChange, settingOperation, writeCompleteBatch } from "../config/world-settings.mjs";
-import { modEnabled } from "../rules/mods.mjs";
+import { growthModOn, modEnabled } from "../rules/mods.mjs";
 import { DOOM_POOL_SETTING, doomText, getDoomPool } from "../plot-points/doom-pool.mjs";
 import { pushStressChanges, stressSetOfType, takeStressChanges } from "../rules/stress.mjs";
 
@@ -334,7 +334,8 @@ async function processRequest(request, user) {
     }
   }
   const result = dispatchTraitStoreRequest({
-    sender: { userId: user.id, isGM: user.isGM }, request, store, actors, roll: roll?.facts ?? null, card: card?.facts ?? null
+    sender: { userId: user.id, isGM: user.isGM }, request, store, actors, roll: roll?.facts ?? null, card: card?.facts ?? null,
+    growth: growthModOn(getGameConfig())
   });
   if ( !result.ok ) return result;
   const { store: next, payment, removedIds, replayed, warnings, changes, takenOut, doom } = result.value;

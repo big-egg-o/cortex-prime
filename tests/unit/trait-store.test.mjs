@@ -808,6 +808,55 @@ describe("signature assets and relationships (step 4.9, ADR-058)", () => {
     expect(go(GM, request("endScene", {}), emptyTraitStore(), facts).value.actorEntries).toEqual([]);
   });
 
+  describe("making an asset a signature asset with a growth mod on (RQ-077 A)", () => {
+    const grow = (sender, req, store, facts = actors(), growth = true) => dispatchTraitStoreRequest({
+      sender, request: req, store, actors: facts, growth
+    });
+    /** A store holding Ana's session asset Salvaged Rifle d8 (revision 1). */
+    const withLoot = () => run(GM, request("addAsset", {
+      id: id("Salvaged Rifle"), name: "Salvaged Rifle", size: 8, holder: holder(ANA), keepForSession: true
+    }), emptyTraitStore(), actors()).value.store;
+    const make = (extra = {}) => request("makeSignatureAsset", {
+      traitId: id("Salvaged Rifle"), setId: SIG, id: id("Rifle Entry"), size: 6, ...extra
+    }, 1);
+
+    it("moves the asset off the tracker into the holder's signature asset set at the die the GM chose", () => {
+      const result = grow(GM, make(), withLoot()).value;
+      expect(result.store.traits).toEqual([]);
+      expect(result.removedIds).toEqual([id("Salvaged Rifle")]);
+      expect(result.payment).toBeNull();
+      expect(result.actorEntries).toEqual([{
+        actorKey: ANA, setId: SIG, entryId: id("Rifle Entry"),
+        entry: { id: id("Rifle Entry"), defId: null, name: "Salvaged Rifle", dice: [6], sfx: [] }
+      }]);
+      expect(grow(GM, make({ size: 8 }), withLoot()).value.actorEntries[0].entry.dice).toEqual([8]);
+    });
+
+    it("is refused without a growth mod, and for a player", () => {
+      expect(grow(GM, make(), withLoot(), actors(), false)).toEqual(refused("GROWTH_MOD_OFF"));
+      expect(run(GM, make(), withLoot(), actors())).toEqual(refused("GROWTH_MOD_OFF"));
+      expect(grow(PLAYER, make(), withLoot())).toEqual(refused("GM_ONLY"));
+      expect(TRAIT_STORE_ACTIONS.makeSignatureAsset).toBe("gm");
+    });
+
+    it("refuses what can't become a signature asset", () => {
+      const store = withLoot();
+      expect(grow(GM, make({ traitId: id("Nothing") }), store)).toEqual(refused("TRAIT_NOT_FOUND"));
+      expect(grow(GM, make({ setId: REL }), store)).toEqual(refused("SET_NOT_MARKED"));
+      expect(grow(GM, make({ size: 5 }), store)).toEqual(refused("INVALID_DIE_SIZE"));
+      expect(grow(GM, make({ id: "short" }), store)).toEqual(refused("INVALID_INPUT"));
+      expect(grow(GM, make({ id: sabre.id }), store)).toEqual(refused("DUPLICATE_TRAIT_ID"));
+      const scene = run(GM, request("addAsset", {
+        id: id("Searchlight"), name: "Searchlight", size: 6, holder: { kind: "scene" }
+      }), emptyTraitStore(), actors()).value.store;
+      expect(grow(GM, make({ traitId: id("Searchlight") }), scene)).toEqual(refused("NOT_A_CHARACTER_ASSET"));
+      const complication = run(GM, addComplication("Sprained Ankle", ANA), emptyTraitStore(), actors()).value.store;
+      expect(grow(GM, make({ traitId: id("Sprained Ankle") }), complication)).toEqual(refused("NOT_A_CHARACTER_ASSET"));
+      const noSet = { ...actors(), [ANA]: { ...ACTORS[ANA], marked: {} } };
+      expect(grow(GM, make(), store, noSet)).toEqual(refused("SET_NOT_MARKED"));
+    });
+  });
+
   it("the new actions are a character owner's", () => {
     for ( const action of ["loseSignatureAsset", "recoverSignatureAsset", "createRelationship", "borrowSignatureAsset"] ) {
       expect(TRAIT_STORE_ACTIONS[action]).toBe("owner");

@@ -811,6 +811,36 @@ export function registerTraitStoreBatch(quench) {
           assert.equal(ben.system.plotPoints, 2);
         });
 
+        it("RQ-077 A: with a growth mod on, the tracker turns a PC's asset into a signature asset", async () => {
+          const ana = await pcWith("Ana", { id: foundry.utils.randomID(16), name: "Old Sabre", dice: [10] });
+          const assetId = foundry.utils.randomID(16);
+          const added = await sendTraitStoreRequest("addAsset", {
+            id: assetId, name: "Salvaged Rifle", size: 8, holder: { kind: "actor", actorId: ana.uuid }, keepForSession: true
+          });
+          assert.isTrue(added.ok, added.code);
+          const marked = getGameConfig();
+          let app = await TraitTrackerApp.open();
+          assert.isNull(app.element.querySelector(`[data-action="makeSignature"][data-trait-id="${assetId}"]`), "no step without a growth mod");
+          assert.isFalse(await TraitTrackerApp.makeSignatureAsset(assetId, { setId: SIG, size: 6 }), "GROWTH_MOD_OFF");
+          assert.isOk(getTraitStore().traits.find(t => t.id === assetId));
+
+          const growth = foundry.utils.deepClone(marked);
+          growth.mods.sessionRecords = { enabled: true };
+          await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, growth);
+          try {
+            app = await TraitTrackerApp.open();
+            assert.isOk(app.element.querySelector(`[data-action="makeSignature"][data-trait-id="${assetId}"]`));
+            assert.isTrue(await TraitTrackerApp.makeSignatureAsset(assetId, { setId: SIG, size: 6 }));
+            assert.isUndefined(getTraitStore().traits.find(t => t.id === assetId), "the asset leaves the tracker");
+            const entry = ana.system._source.traits[SIG].entries.find(e => e.name === "Salvaged Rifle");
+            assert.deepInclude(entry, { defId: null, dice: [6] });
+            assert.equal(ana.system.plotPoints, 2, "no plot points change hands");
+          } finally {
+            await app.close();
+            await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, marked);
+          }
+        });
+
         it("the character's window lists the signature asset, its loss, and New relationship", async () => {
           const sabre = { id: foundry.utils.randomID(16), name: "Old Sabre", dice: [10] };
           const ana = await pcWith("Ana", sabre);

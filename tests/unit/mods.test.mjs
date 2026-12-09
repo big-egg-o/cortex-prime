@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOD_IDS, modEnabled } from "../../module/rules/mods.mjs";
+import { GROWTH_MODS, MOD_IDS, growthModOn, modEnabled } from "../../module/rules/mods.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 
 const MOD_ID = "ratingDistinctions";
@@ -7,6 +7,26 @@ const MOD_ID = "ratingDistinctions";
 function problems(mods) {
   return validateGameConfig({ ...defaultGameConfig(), mods }).errors;
 }
+
+describe("growth mods (Handbook pp. 82-85; RQ-077)", () => {
+  it("offers Session Records, Growth and Milestones, all off by default", () => {
+    expect(GROWTH_MODS).toEqual(["sessionRecords", "growth", "milestones"]);
+    const config = defaultGameConfig();
+    for ( const id of GROWTH_MODS ) {
+      expect(MOD_IDS).toContain(id);
+      expect(config.mods[id].enabled).toBe(false);
+    }
+    expect(growthModOn(config)).toBe(false);
+    expect(growthModOn(undefined)).toBe(false);
+  });
+
+  it("is on when any one of them is", () => {
+    for ( const id of GROWTH_MODS ) {
+      expect(growthModOn({ mods: { [id]: { enabled: true } } })).toBe(true);
+      expect(validateGameConfig({ ...defaultGameConfig(), mods: { [id]: { enabled: true } } }).ok).toBe(true);
+    }
+  });
+});
 
 describe("mod switch (M5 · MS-D1 to MS-D3)", () => {
   it("RD-01: offers Rating Distinctions with its world switch off by default", () => {
