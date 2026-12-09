@@ -486,6 +486,20 @@ describe("consequences and assets from effect dice on the test and contest card 
     ]);
   });
 
+  it("a failed test offers its harm at the opposition's effect die before the d6, unless a stay-in was recorded (RQ-074)", () => {
+    const harm = { id: "o1", size: 8 };
+    expect(consequenceComplications({ type: "test", success: false, stayIn: null, harm }).value).toEqual([
+      { key: "failedTestHarm:o1", size: 8, cause: "failedTestHarm", required: false },
+      { key: "failedTest", size: 6, cause: "failedTest", required: false }
+    ]);
+    expect(consequenceComplications({ type: "test", success: false, stayIn: [{ effectId: "o1", size: 8 }], harm }).value).toEqual([
+      { key: "stayIn:o1", size: 8, cause: "stayIn", required: true }
+    ]);
+    expect(consequenceComplications({ type: "test", success: true, stayIn: null, harm }).value).toEqual([]);
+    expect(consequenceComplications({ type: "test", success: false, stayIn: null, harm: { id: "o1", size: 7 } }).value)
+      .toEqual([{ key: "failedTest", size: 6, cause: "failedTest", required: false }]);
+  });
+
   it("the effect dice that can make an asset: a successful test's, a winner's dice not used against the loser (AC-06, AC-09)", () => {
     expect(effectAssetDice({ type: "test", success: true, effects: [{ id: "e1", size: 12 }] })).toEqual([{ id: "e1", size: 12 }]);
     expect(effectAssetDice({ type: "test", success: false, effects: [{ id: "e1", size: 12 }] })).toEqual([]);
@@ -870,6 +884,26 @@ describe("stress as a card's consequence (Stress, MOD, p. 39; RQ-070 reading C)"
     ]);
     expect(result.store.traits).toEqual([expect.objectContaining({ name: "Pinned", dice: [6] })]);
     expect(result.card).toEqual({ consequenceKeys: ["stayIn:e1", "contest:e2"] });
+  });
+
+  it("a failed test's harm is given only as stress (RQ-074)", () => {
+    const offered = [
+      { key: "failedTestHarm:o1", size: 8, cause: "failedTestHarm", required: false },
+      { key: "failedTest", size: 6, cause: "failedTest", required: false }
+    ];
+    const card = cardFacts({ type: "test", holderKey: ANA, offered });
+    expect(run(GM, request("applyConsequence", { messageId: "msg", items: [
+      { key: "failedTestHarm:o1", target: { kind: "new", id: id("Hurt"), name: "Hurt" } }
+    ] }), emptyTraitStore(), ACTORS, null, card)).toEqual(refused("HARM_NEEDS_STRESS"));
+    const given = run(GM, request("applyConsequence", { messageId: "msg", items: [
+      { key: "failedTestHarm:o1", target: { kind: "stress", setId: "stressSet0000000", typeId: "fatigue000000000" } },
+      { key: "failedTest", target: { kind: "new", id: id("Lost"), name: "Lost" } }
+    ] }), emptyTraitStore(), ACTORS, null, card).value;
+    expect(given.stressHits).toEqual([
+      { key: "failedTestHarm:o1", actorKey: ANA, setId: "stressSet0000000", typeId: "fatigue000000000", incoming: 8 }
+    ]);
+    expect(given.store.traits).toEqual([expect.objectContaining({ name: "Lost", dice: [6], origin: "failedTest" })]);
+    expect(given.card).toEqual({ consequenceKeys: ["failedTestHarm:o1", "failedTest"] });
   });
 
   it("stress alone writes no complication; a side without a character can't take stress", () => {
