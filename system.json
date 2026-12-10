@@ -12,6 +12,8 @@
     { "name": "big-egg-o", "url": "https://github.com/big-egg-o" }
   ],
   "url": "https://github.com/big-egg-o/cortex-prime",
+  "manifest": "https://github.com/big-egg-o/cortex-prime/releases/latest/download/system.json",
+  "download": "https://github.com/big-egg-o/cortex-prime/releases/latest/download/system.zip",
   "documentTypes": {
     "Actor": {
       "pc": {},

@@ -2,7 +2,8 @@
  * Build the release package for a version tag.
  *
  * Produces dist/system.zip (the installable system) and dist/system.json (the manifest,
- * stamped with version, manifest and download URLs). Only an explicit allowlist of folders
+ * stamped with the version and that tag's download URL; the repo's system.json carries the
+ * same manifest URL so a dev install's update check has a real address). Only an explicit allowlist of folders
  * is packaged, so reference/, tests/, tooling and node_modules never ship.
  *
  * Usage: node scripts/build-release.mjs v1.2.3   (CI passes the pushed tag; needs the `zip` CLI)
