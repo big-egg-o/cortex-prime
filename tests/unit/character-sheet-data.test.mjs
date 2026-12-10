@@ -9,7 +9,8 @@ import {
   storesNoTraits, traitChangesFromInputs
 } from "../../module/apps/character-sheet-data.mjs";
 import { defaultGameConfig, traitSetById } from "../../module/rules/game-config.mjs";
-import { LEGACY_MOB_KIND } from "../../module/rules/actor-layout.mjs";
+import { LEGACY_MOB_KIND, actorLayout } from "../../module/rules/actor-layout.mjs";
+import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const lang = JSON.parse(readFileSync(resolve(ROOT, "lang/en.json"), "utf8"));
@@ -956,5 +957,42 @@ describe("character sheet strings", () => {
       const value = key.split(".").reduce((node, part) => node?.[part], lang);
       expect(value, key).toBeTypeOf("string");
     }
+  });
+});
+
+describe("A GMC's own stress types on the sheet (#103; RQ-075 A)", () => {
+  let n = 0;
+  const makeId = () => `harmId${String(++n).padStart(10, "0")}`;
+  const config = addHarmTrack(defaultGameConfig(), "stress", "Stress", makeId);
+  const stress = config.traitSets.at(-1);
+  const own = { id: "chained000000001", defId: null, name: "Chained down", dice: [8], sfx: [] };
+  const gmc = () => ({ blocks: [stress.id], traits: { [stress.id]: { entries: [{ ...own }] } }, freeTraits: [], sfx: [] });
+
+  it("shows a GMC's own entry in its fixed Stress block, named in edit mode, where a PC's goes to Other stored traits", () => {
+    const system = gmc();
+    const view = characterSheetView(system, config, actorLayout("gmc", system, config));
+    const block = view.sets.find(set => set.id === stress.id);
+    expect(block.ownTypes).toBe(true);
+    expect(block.traits.map(t => [t.name, t.poolTraitId, t.nameInput])).toEqual([
+      ["Stress", stress.traits[0].id, null],
+      ["Chained down", own.id, `${NAME_INPUTS}.${stress.id}.${own.id}`]
+    ]);
+    expect(view.others.count).toBe(0);
+    const pc = { traits: { [stress.id]: { entries: [{ ...own }] } }, freeTraits: [] };
+    const pcView = characterSheetView(pc, config, actorLayout("pc", pc, config));
+    expect(pcView.sets.find(set => set.id === stress.id).ownTypes).toBe(false);
+    expect(pcView.others.count).toBe(1);
+  });
+
+  it("adds and renames an own type on a GMC only", () => {
+    const added = addTraitEntry(gmc(), config, stress.id, "added0000000001a", "Grappled");
+    expect(added.value.entries.at(-1)).toEqual({ id: "added0000000001a", defId: null, name: "Grappled", dice: [], sfx: [] });
+    expect(addTraitEntry({ traits: {} }, config, stress.id, "added0000000001a", "Grappled"))
+      .toEqual({ ok: false, code: "TRAIT_SET_NOT_OPEN" });
+    const renamed = sheetTraitChanges(gmc(), config, { names: { [stress.id]: { [own.id]: " Chained " } } }, makeId);
+    expect(renamed.value[stress.id].entries[0].name).toBe("Chained");
+    const pcRename = sheetTraitChanges({ traits: { [stress.id]: { entries: [{ ...own }] } } }, config,
+      { names: { [stress.id]: { [own.id]: "Chained" } } }, makeId);
+    expect(pcRename.value).toEqual({});
   });
 });

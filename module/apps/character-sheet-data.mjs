@@ -15,6 +15,7 @@ import { actorKindById, traitDefById, traitSetById } from "../rules/game-config.
 import { ratingGuidance } from "../rules/sheet-hints.mjs";
 import { editStatement, resolveChallengedStatement } from "../rules/statements.mjs";
 import { effectiveRating } from "../rules/trait-pool.mjs";
+import { holdsOwnTrackTypes, isOwnTrackEntry } from "../rules/stress.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 
 /** The top-level name of the sheet's rating inputs: `ratings.<setId>.<entryId>.<dieIndex>`. */
@@ -315,7 +316,9 @@ function traitRow(set, def, entry, setShutDown) {
   const editable = (entry !== null) && (set.hasDice === true) && (typeof entry.id === "string");
   const rating = effectiveRating(set, def, entry);
   const hints = ratingGuidance(set, dice);
-  const poolTraitId = (set.list === "fixed") ? (def?.id ?? null) : (entry?.id ?? null);
+  // A GMC's own stress or trauma type in a fixed set has no definition and goes by its entry id.
+  const ownType = (set.list === "fixed") && (def === null) && (entry !== null);
+  const poolTraitId = ((set.list === "fixed") && !ownType) ? (def?.id ?? null) : (entry?.id ?? null);
   const rollable = !set.features?.stress && !set.features?.trauma && rating.ok && (typeof poolTraitId === "string");
   return {
     entryId: entry?.id ?? null,
@@ -342,7 +345,7 @@ function traitRow(set, def, entry, setShutDown) {
       ? { inputName: `${NEW_RATING_INPUTS}.${set.id}.${def.id}.0`,
         options: DIE_SIZES.map(size => ({ value: size, label: `d${size}` })) }
       : null,
-    nameInput: ((set.list !== "fixed") && (typeof entry?.id === "string")) ? `${NAME_INPUTS}.${set.id}.${entry.id}` : null,
+    nameInput: (((set.list !== "fixed") || ownType) && (typeof entry?.id === "string")) ? `${NAME_INPUTS}.${set.id}.${entry.id}` : null,
     poolTraitId,
     rollable,
     canHinder: rollable && (set.features?.hinder === true),
@@ -453,7 +456,8 @@ function otherStoredTraits(system, config, kind, listed) {
  * named as the configuration names them (ADR-031). A fixed set lists its definitions in the
  * configuration's order, each with the actor's entry for it (by definition id, ADR-034) or none;
  * a definition without an entry shows its fallback die or that it is unrated, with an input that
- * creates the entry when a die is chosen. An open set lists the actor's entries in stored order.
+ * creates the entry when a die is chosen; on a GMC, a fixed Stress or Trauma set then lists the
+ * GMC's own types (isOwnTrackEntry). An open set lists the actor's entries in stored order.
  * A kind with free traits lists them after its sets (TS-22). Everything else the character stores
  * (sets the kind doesn't include, entries no definition matches (TS-E03), free traits of a kind
  * without them) is listed in `others` for the sheet's edit mode (CS-D5) and kept as stored when
@@ -488,15 +492,19 @@ export function characterSheetView(system, config, layout) {
       const entries = Array.isArray(stored.entries) ? stored.entries.filter(isPlainObject) : [];
       const setShutDown = stored.shutDown === true;
       const traits = (set.list === "fixed")
-        ? (Array.isArray(set.traits) ? set.traits : []).filter(isPlainObject).map(def => {
-          return row(set, def, entries.find(entry => entry.defId === def.id) ?? null, setShutDown);
-        })
+        ? [
+          ...(Array.isArray(set.traits) ? set.traits : []).filter(isPlainObject).map(def => {
+            return row(set, def, entries.find(entry => entry.defId === def.id) ?? null, setShutDown);
+          }),
+          // A GMC's own stress and trauma types follow the set's defined types (#103; RQ-075).
+          ...entries.filter(entry => isOwnTrackEntry(system, set, entry)).map(entry => row(set, null, entry, setShutDown))
+        ]
         : entries.map(entry => row(set, null, entry, setShutDown));
       return {
         id: set.id, name: set.name, hasDice: set.hasDice === true, multiDice: set.multiDice === true,
         shutDown: setShutDown, canShutDown: (set.features?.shutDown === true) || setShutDown,
         sfx: (set.features?.setSfx === true) ? sfxRows(stored.sfx, `${SET_SFX_INPUTS}.${set.id}`) : null,
-        open: set.list !== "fixed", traits
+        open: set.list !== "fixed", ownTypes: holdsOwnTrackTypes(system, set), traits
       };
     });
   const freeTraits = (kind.freeTraits === true)
@@ -671,10 +679,12 @@ export function sheetTraitChanges(system, config, form, makeId) {
     for ( const [setId, byEntry] of Object.entries(form.names) ) {
       if ( !isPlainObject(byEntry) ) return fail("INVALID_TRAIT_DATA");
       const set = Array.isArray(config?.traitSets) ? traitSetById(config, setId) : null;
-      if ( set?.list === "fixed" ) continue;
+      // A fixed set's traits are named by the game configuration, except a GMC's own types (#103).
+      if ( (set?.list === "fixed") && !holdsOwnTrackTypes(system, set) ) continue;
       const entries = entriesOf(setId);
       let changed = false;
       for ( const entry of entries ) {
+        if ( (set?.list === "fixed") && !isOwnTrackEntry(system, set, entry) ) continue;
         const name = isPlainObject(entry) ? byEntry[entry.id] : undefined;
         if ( (typeof name !== "string") || (name.trim() === "") || (name.trim() === trimmedText(entry.name)) ) continue;
         entry.name = name.trim();
@@ -900,14 +910,15 @@ function subRatingsChange(entry, input) {
  * @param {string} name
  * @returns {import("../rules/types.mjs").EngineResult<{entries: object[]}>} refuses
  *   INVALID_TRAIT_DATA (ids or a name that aren't text, a blank name), UNKNOWN_TRAIT_SET, or
- *   TRAIT_SET_NOT_OPEN (a fixed set's traits are defined in the game configuration)
+ *   TRAIT_SET_NOT_OPEN (a fixed set's traits are defined in the game configuration, except that a
+ *   GMC may add its own types to a fixed Stress or Trauma set; holdsOwnTrackTypes)
  */
 export function addTraitEntry(system, config, setId, id, name) {
   if ( !isPlainObject(system) || (typeof setId !== "string") || (typeof id !== "string")
     || (typeof name !== "string") || (name.trim() === "") ) return fail("INVALID_TRAIT_DATA");
   const set = Array.isArray(config?.traitSets) ? traitSetById(config, setId) : null;
   if ( !isPlainObject(set) ) return fail("UNKNOWN_TRAIT_SET");
-  if ( set.list === "fixed" ) return fail("TRAIT_SET_NOT_OPEN");
+  if ( (set.list === "fixed") && !holdsOwnTrackTypes(system, set) ) return fail("TRAIT_SET_NOT_OPEN");
   const dice = ((set.hasDice === true) && DIE_SIZES.includes(set.startingRating)) ? [set.startingRating] : [];
   return ok({ entries: [...storedEntries(system, setId), { id, defId: null, name: name.trim(), dice, sfx: [] }] });
 }
