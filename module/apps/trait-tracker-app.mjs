@@ -10,7 +10,7 @@
 import { previewEnd, trackerGroups } from "../rules/trait-store.mjs";
 import { getGameConfig, writeCompleteBatch } from "../config/world-settings.mjs";
 import { growthModOn, modEnabled } from "../rules/mods.mjs";
-import { restStressChanges } from "../rules/stress.mjs";
+import { harmStatus, restStressChanges } from "../rules/stress.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 import { holdsPlotPoints } from "../plot-points/accounts.mjs";
 import {
@@ -108,7 +108,7 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
     window: { title: "CORTEX.Assets.Tracker", icon: "fa-solid fa-list-check", resizable: true, contentClasses: ["standard-form"] },
     position: { width: 460, height: 600 },
     actions: {
-      stepUp: (_e, t) => TraitTrackerApp.#send("step", { traitId: t.dataset.traitId, steps: 1 }),
+      stepUp: (_e, t) => TraitTrackerApp.#stepUp(t.dataset.traitId),
       stepDown: (_e, t) => TraitTrackerApp.#send("step", { traitId: t.dataset.traitId, steps: -1 }),
       remove: (_e, t) => TraitTrackerApp.#remove(t.dataset.traitId),
       editNote: (_e, t) => TraitTrackerApp.#editNote(t.dataset.traitId),
@@ -148,6 +148,22 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
   /** Sends one action and shows a refusal. */
   static async #send(action, payload) {
     return notifyTraitStoreResult(await sendTraitStoreRequest(action, payload));
+  }
+
+  /**
+   * Steps a trait up once. A complication that goes past d12 takes its holder out, so the GM is told
+   * here as the player's window already does (playtest PT-8.7).
+   * @param {string} traitId
+   */
+  static async #stepUp(traitId) {
+    const before = TraitTrackerApp.#trait(traitId);
+    const wasPast = Boolean(before?.beyondD12);
+    if ( !await TraitTrackerApp.#send("step", { traitId, steps: 1 }) ) return false;
+    const after = TraitTrackerApp.#trait(traitId);
+    if ( (after?.kind === "complication") && after.beyondD12 && !wasPast ) {
+      ui.notifications.info(game.i18n.format("CORTEX.Assets.TakenOut", { name: after.name }));
+    }
+    return true;
   }
 
   /** @returns {object|undefined} the stored trait with this id */
@@ -243,8 +259,13 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
       const i18n = game.i18n;
       if ( !choices.length ) return ui.notifications.info(i18n.localize("CORTEX.Sheet.RestEmpty"));
       const esc = foundry.utils.escapeHTML;
-      const inputs = choices.map((holder, i) => `<label class="checkbox"><input type="checkbox" name="pc${i}" checked>
-        ${esc(holder.name)}</label>`);
+      // A PC out of the game is listed unticked and marked, so it isn't rested by accident (PT-10.9).
+      const outLabel = i18n.localize("CORTEX.Sheet.Stress.OutOfGameShort");
+      const inputs = choices.map((holder, i) => {
+        const out = harmStatus(config, fromUuidSync(holder.actorKey).system).outOfGame;
+        return `<label class="checkbox"><input type="checkbox" name="pc${i}" ${out ? "" : "checked"}>
+        ${esc(holder.name)}${out ? ` (${esc(outLabel)})` : ""}</label>`;
+      });
       const chosen = await DialogV2.input({
         window: { title: "CORTEX.Sheet.RestfulScene" },
         content: `<p>${i18n.localize("CORTEX.Sheet.RestParticipants")}</p>${inputs.join("")}`,

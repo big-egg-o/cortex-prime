@@ -5,9 +5,10 @@
  */
 
 import { applyResults, buildPool, evaluate, resolve, validateSelection } from "../../module/rules/index.mjs";
-import { applyCardChange } from "../../module/dice/card-actions.mjs";
+import { REROLLS_FLAG, applyCardChange } from "../../module/dice/card-actions.mjs";
 import { POOL_ROLL_SCHEMA_VERSION } from "../../module/data/chat/pool-roll.mjs";
 import { postPoolRoll } from "../../module/dice/post-pool-roll.mjs";
+import { onRenderPoolRollMessage } from "../../module/dice/pool-roll-card.mjs";
 
 /**
  * @param {number[]} sizes
@@ -57,6 +58,11 @@ export function registerRerollBatch(quench) {
             assert.deepEqual(afterReroll.system.selection.effectDieIds, [secondSixId]);
             assert.equal(afterReroll.system.selection.extraEffectDicePaid, 1, "a reroll keeps the paid counters");
             assert.equal(afterReroll.system.state, "rolled");
+            assert.deepEqual(afterReroll.getFlag("cortex-prime", REROLLS_FLAG), [[{ size: 8, from: 1, to: 6 }]]);
+            const card = document.createElement("div");
+            card.innerHTML = '<div class="message-content"></div>';
+            onRenderPoolRollMessage(afterReroll, card);
+            assert.include(card.querySelector(".cp-reroll-note")?.textContent ?? "", "d8 1 → 6", "the card notes the reroll");
 
             await applyCardChange(message, { action: "decrement-extra-effect-dice" });
             await applyCardChange(message, { action: "confirm" });

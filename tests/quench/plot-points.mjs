@@ -260,7 +260,13 @@ export function registerPlotPointsBatch(quench) {
           const storedBank = game.settings.storage.get("world").getSetting(`${SYSTEM_ID}.${BANK_SETTING}`);
           if ( storedBank ) await storedBank.delete();
           const start = () => app.options.actions.startSession.call(app);
-          await Promise.all([start(), start()]);
+          const original = foundry.applications.api.DialogV2.confirm;
+          foundry.applications.api.DialogV2.confirm = async () => true;
+          try {
+            await Promise.all([start(), start()]);
+          } finally {
+            foundry.applications.api.DialogV2.confirm = original;
+          }
           assert.equal(pc.system.plotPoints, 5);
           assert.equal(getBank(), 2);
           const entries = ledgerSince(before_);

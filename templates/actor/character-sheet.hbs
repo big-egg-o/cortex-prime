@@ -195,6 +195,7 @@
           {{/if}}
         </div>
         {{#if @root.play}}</div>{{/if}}
+        {{#if this.outOfAction}}<p class="hint cp-shut-down-note">{{ localize "CORTEX.Assets.Signature.OutOfActionNote" }}</p>{{/if}}
         {{#if this.descriptionInput}}
         <input type="text" class="cp-description-input" name="{{ this.descriptionInput }}" value="{{ this.description }}"
           placeholder="{{ localize "CORTEX.Sheet.Details.Description" }}" aria-label="{{ this.descriptionLabel }}">

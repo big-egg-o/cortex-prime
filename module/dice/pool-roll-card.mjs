@@ -11,7 +11,7 @@ import { evaluate, rerollableIds, resolve, traitSetById, validateSelection } fro
 import { getGameConfig } from "../config/settings.mjs";
 import { holdOf, sendRollCard } from "../contest/roll-card.mjs";
 import { prepareRollPp, settleRollPp } from "../plot-points/roll-pp.mjs";
-import { applyCardChange, canEditPoolRollCard } from "./card-actions.mjs";
+import { REROLLS_FLAG, applyCardChange, canEditPoolRollCard } from "./card-actions.mjs";
 import { finishHitches, openHitchDialog, openOpportunityDialog, rollTraitContext } from "../assets/roll-traits.mjs";
 
 const TEMPLATE = "systems/cortex-prime/templates/chat/pool-roll.hbs";
@@ -302,8 +302,13 @@ export function preparePoolRollCardContext(message) {
     ? { active: Boolean(rerollState.active), canReroll: rerollState.marked.size > 0 }
     : null;
 
+  // The rerolls made on this card, one line each (playtest PT-5.8).
+  const rerolls = (message.getFlag("cortex-prime", REROLLS_FLAG) ?? []).map(entry => game.i18n.format("CORTEX.Chat.Rerolled", {
+    dice: entry.map(d => `d${d.size} ${d.from} → ${d.to}`).join(", ")
+  }));
+
   return {
-    botch, dice, formula, headline, preview, interactive, selection, effectControls, overflowChoice, reroll,
+    botch, dice, formula, headline, preview, interactive, selection, effectControls, overflowChoice, reroll, rerolls,
     nonstandard: prepareNonstandard(system), contestHold, send, confirmLabel, pp: prepareRollPp(message, canEdit),
     traits: rollTraitContext(message)
   };

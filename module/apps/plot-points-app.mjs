@@ -12,7 +12,7 @@ import { DOOM_SCENE_SPENDS, parseDoomDice } from "../rules/doom-pool.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
 import { changePlotPoints, getBank, holdsPlotPoints, sessionCharacters, sessionPlayers, startPlotPointSession } from "../plot-points/accounts.mjs";
 
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 /** Shows a refused change as a notification. */
 function report(result) {
@@ -63,7 +63,14 @@ export default class PlotPointsApp extends HandlebarsApplicationMixin(Applicatio
       adjustDown: (_e, t) => changePlotPoints({
         account: { kind: "actor", actorId: t.dataset.actorId }, delta: -1, reason: "GM_ADJUST"
       }).then(report),
-      startSession: () => startPlotPointSession().then(report),
+      startSession: async () => {
+        // A second click would start a second session and pay the bank again (playtest PT-7.1).
+        const yes = await DialogV2.confirm({
+          window: { title: "CORTEX.PlotPoints.StartSession" },
+          content: `<p>${game.i18n.localize("CORTEX.PlotPoints.StartSessionConfirm")}</p>`
+        });
+        if ( yes ) report(await startPlotPointSession());
+      },
       doomAdd: (_e, t) => changeDoomPool("add", {
         size: Number(t.closest(".cp-doom-add")?.querySelector("select")?.value)
       }).then(report),
