@@ -312,7 +312,7 @@ export function registerSheetPoolBatch(quench) {
           }
         });
 
-        it("CS-12 a click puts the trait's die into the user's pool and opens the builder, which shows its cost", async () => {
+        it("CS-12 a click puts the trait's die into the user's pool and opens the builder", async () => {
           const actor = await createCharacter(pcSystem().system, "click");
           const sheet = await openSheet(actor);
           const rendered = nextBuilderRender();
@@ -325,8 +325,9 @@ export function registerSheetPoolBatch(quench) {
           assert.deepEqual(pool[0].source, {
             kind: "trait", actorId: actor.id, traitId: PHYSICAL, label: "Physical", setId: ATTRIBUTES, actorRef: actor.uuid
           });
+          // This actor type holds no plot points, so the bank pays and no trait cost is shown (RQ-043).
           const text = builderApp().element.textContent;
-          assert.include(text, game.i18n.format("CORTEX.Builder.Cost", { cost: 0 }));
+          assert.notInclude(text, game.i18n.format("CORTEX.Builder.Cost", { cost: 0 }));
           // The destination banner names the roller; the trait's own group doesn't repeat it.
           const groups = [...builderApp().element.querySelectorAll(".cp-source")].map(group => group.textContent).join(" ");
           assert.notInclude(groups, actor.name, "a pool of one actor's traits doesn't repeat its name");
@@ -334,7 +335,7 @@ export function registerSheetPoolBatch(quench) {
       });
 
       describe("free traits (TS-22)", () => {
-        it("a free trait's add button puts its die into the pool, in no set and at no cost", async () => {
+        it("a free trait's add button puts its die into the pool, in no set and with no trait cost shown", async () => {
           const deputy = newId();
           const actor = await createCharacter({
             kindId: "cpKindMinorGmc00", freeTraits: [{ id: deputy, name: "Crooked Deputy", dice: [8] }]
@@ -352,7 +353,8 @@ export function registerSheetPoolBatch(quench) {
           assert.deepEqual(pool[0].source, {
             kind: "trait", actorId: actor.id, traitId: deputy, label: "Crooked Deputy", actorRef: actor.uuid
           });
-          assert.include(builderApp().element.textContent, game.i18n.format("CORTEX.Builder.Cost", { cost: 0 }));
+          assert.notInclude(builderApp().element.textContent, game.i18n.format("CORTEX.Builder.Cost", { cost: 0 }),
+            "a GMC's pool is paid from the bank, which prices no trait (RQ-043)");
           assert.isFalse(await addTraitToPool(actor, null, deputy, "hinder"), "Hinder is a set's feature");
         });
       });
