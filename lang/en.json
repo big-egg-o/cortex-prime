@@ -137,6 +137,8 @@
       "ClearTarget": "Roll for nothing in particular",
       "TemporaryTraits": "Assets and complications",
       "SceneDistinctions": "Scene distinctions",
+      "RecoveryDifficulty": "Recovery difficulty",
+      "RecoveryStarted": "Recovery test: roll this difficulty, then start a test from its card. The test card can then apply the result.",
       "AddTrait": "Add to the pool",
       "TraitGroups": {
         "own": "The roller's",
@@ -206,6 +208,12 @@
         "veryHard": "Very Hard"
       },
       "Card": {
+        "Recovery": {
+          "Apply": "Apply recovery: {name}",
+          "Applied": "Recovery applied: {name}",
+          "Pending": "Recovery test on {name}: the GM can apply it once the test has its result.",
+          "ActorGone": "The character this recovery test was for no longer exists."
+        },
         "Test": "Test",
         "Contest": "Contest",
         "ToBeat": "To beat:",
@@ -429,6 +437,10 @@
       "Recovery": {
         "Recover": "Recover",
         "RecoverType": "Record a recovery test on {type}",
+        "Test": "Recovery test",
+        "TestType": "Start a recovery test on {type}",
+        "TitleComplication": "Complication recovery test",
+        "ComplicationHint": "A larger effect die than the complication removes it; otherwise it steps down once. A failed test steps it up once per hitch.",
         "TitleStress": "Stress recovery test",
         "TitleTrauma": "Trauma recovery test",
         "StressHint": "Roll fitting traits against d8 d8 plus the stress die, then enter the result.",
@@ -442,6 +454,7 @@
         "Apply": "Apply result",
         "Now": "{name}'s rating is now d{die}.",
         "Gone": "{name} recovered: that type has no die now.",
+        "ComplicationGone": "The complication {name} is gone.",
         "GmOptionStress": "The test showed a hitch: you may pay the player 1 PP to add a new related d6 complication.",
         "GmOptionTrauma": "The test showed a hitch: you may pay the player 1 PP for a complication that hinders them next scene, or for d6 stress of another type."
       },

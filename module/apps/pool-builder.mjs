@@ -32,6 +32,7 @@ import { DOOM_KIND, doomPoolChoices, doomSpendForContest } from "../rules/doom-p
 import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
 import { modEnabled } from "../rules/mods.mjs";
 import { isSceneDistinction, sceneDistinctionChoices, sceneDistinctionSets } from "../rules/scene-distinctions.mjs";
+import { recoveryPoolDice } from "../rules/recovery.mjs";
 import { announce } from "../assets/roll-traits.mjs";
 import { actorFromKey, getTraitStore, rollerKeyOf, sendTraitStoreRequest } from "../assets/trait-store.mjs";
 
@@ -640,6 +641,13 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
     return this.#target ? { ...this.#target } : null;
   }
 
+  /** Drops the target without rendering, so the next roll is an ordinary one. */
+  clearTarget() {
+    if ( !this.#target ) return;
+    this.#target = null;
+    Hooks.callAll("cortexPrimePoolDestinationChanged");
+  }
+
   /**
    * Aims the builder at one roll of a test or contest and renders it; openPoolBuilderFor calls this.
    * @param {{messageId: string, side: string, rollIndex: number}} target
@@ -977,6 +985,29 @@ export async function pushStressToPool(actor, setId, typeId, { beside, open = tr
   });
   if ( open ) await openPoolBuilder({ beside });
   else if ( instance?.rendered ) await instance.render();
+  return true;
+}
+
+/**
+ * Starts a recovery test (#105; pp. 37–38, 40, 41): replaces the GM's pool with the test's
+ * difficulty, d8 d8 plus the die being recovered, whose source names what it recovers
+ * (recoveryPoolDice), and opens the builder. The GM may add other dice, rolls it, and starts the
+ * test from that roll card as usual; the test card then offers Apply recovery.
+ * @param {import("../rules/recovery.mjs").RecoveryTarget} target
+ * @param {number} size - the die being recovered
+ * @param {string} label - what the pool and card show for it
+ * @param {{beside?: foundry.applications.api.ApplicationV2}} [options]
+ * @returns {Promise<boolean>} whether the pool was set
+ */
+export async function startRecoveryTest(target, size, label, { beside } = {}) {
+  if ( !game.user.isGM ) return false;
+  const dice = recoveryPoolDice(target, size, { base: game.i18n.localize("CORTEX.Builder.RecoveryDifficulty"), die: label });
+  if ( !dice.ok ) return refusePoolTrait(dice.code);
+  await changePool(() => appendToPool([], dice.value).value);
+  // A recovery test's difficulty is a roll of its own, never one aimed at another card.
+  instance?.clearTarget();
+  await openPoolBuilder({ beside });
+  ui.notifications.info(game.i18n.localize("CORTEX.Builder.RecoveryStarted"));
   return true;
 }
 
