@@ -92,6 +92,16 @@ export function registerGameConfigBatch(quench) {
           assert.deepEqual(JSON.parse(JSON.stringify(model.toObject())), expected);
         });
 
+        it("migrate a version 1 configuration: the default scene distinctions set gets its feature (#101)", () => {
+          const old = defaultGameConfig();
+          old.schemaVersion = 1;
+          for ( const set of old.traitSets ) delete set.features.sceneDistinctions;
+          const model = GameConfigData.fromSource(old, { strict: true });
+          const sets = model.toObject().traitSets;
+          assert.equal(model.toObject().schemaVersion, 2);
+          assert.deepEqual(sets.filter(set => set.features.sceneDistinctions).map(set => set.id), ["cpSetSceneDistin"]);
+        });
+
         it("keep a stored configuration that fails as stored, marked invalid, instead of emptying lists", () => {
           const broken = defaultGameConfig();
           broken.traitSets[2].traits[0].id = "bad id";

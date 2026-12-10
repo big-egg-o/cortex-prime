@@ -10,7 +10,8 @@
  */
 
 import {
-  EXTRA_TRAIT_RULES, GAME_CONFIG_SCHEMA_VERSION, TRAIT_SET_FEATURES, TRAIT_SET_LISTS, TRAIT_SET_ROLES, validateGameConfig
+  EXTRA_TRAIT_RULES, GAME_CONFIG_SCHEMA_VERSION, TRAIT_SET_FEATURES, TRAIT_SET_LISTS, TRAIT_SET_ROLES,
+  markDefaultSceneDistinctions, validateGameConfig
 } from "../../rules/game-config.mjs";
 import { DIE_SIZES } from "../../rules/types.mjs";
 import { checkMigrations, defineMigrations, migrateSourceInPlace } from "../migration-runner.mjs";
@@ -18,8 +19,11 @@ import { checkMigrations, defineMigrations, migrateSourceInPlace } from "../migr
 const { ArrayField, BooleanField, NumberField, ObjectField, SchemaField, StringField } = foundry.data.fields;
 const { isValidId } = foundry.data.validators;
 
-/** Migrations of the stored configuration; version 1 is the first schema. */
-export const GAME_CONFIG_MIGRATIONS = defineMigrations([]);
+/**
+ * Migrations of the stored configuration; version 1 is the first schema. Version 2 marks the
+ * default scene distinctions set with the `sceneDistinctions` feature (#101).
+ */
+export const GAME_CONFIG_MIGRATIONS = defineMigrations([{ version: 2, migrate: markDefaultSceneDistinctions }]);
 
 // The schema version has two sources, the constant and the list; a step added without bumping
 // the constant would make every stored configuration too new, so this fails at load instead.

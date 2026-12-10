@@ -82,6 +82,28 @@
   </fieldset>
   {{/if}}
 
+  {{!-- Scene distinctions of the locations in the viewed scene (p. 116): anyone in the scene may use them. --}}
+  {{#if sceneDistinctions.length}}
+  <fieldset class="cp-builder-scene">
+    <legend>{{ localize "CORTEX.Builder.SceneDistinctions" }}</legend>
+    {{#each sceneDistinctions}}
+    <div class="form-group cp-scene-distinction" data-actor-key="{{ this.actorKey }}" data-trait-id="{{ this.traitId }}">
+      <span class="label">{{ this.label }} <span class="hint">{{ this.rating }}</span></span>
+      <div class="form-fields">
+        <button type="button" class="ui-control icon" data-action="addSceneDistinction" data-actor-key="{{ this.actorKey }}"
+          data-set-id="{{ this.setId }}" data-trait-id="{{ this.traitId }}" {{#if this.inPool}}disabled{{/if}}
+          data-tooltip aria-label="{{ this.addLabel }}"><i class="fa-solid fa-plus" inert></i></button>
+        {{#if this.canHinder}}
+        <button type="button" class="ui-control icon" data-action="addSceneDistinction" data-actor-key="{{ this.actorKey }}"
+          data-set-id="{{ this.setId }}" data-trait-id="{{ this.traitId }}" data-option="hinder"
+          data-tooltip aria-label="{{ this.hinderLabel }}"><i class="fa-solid fa-arrow-down-wide-short" inert></i></button>
+        {{/if}}
+      </div>
+    </div>
+    {{/each}}
+  </fieldset>
+  {{/if}}
+
   <div class="form-group cp-add-die">
     <select name="size" aria-label="{{ localize "CORTEX.Builder.DieSize" }}">
       {{#each sizes}}

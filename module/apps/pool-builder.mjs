@@ -31,6 +31,7 @@ import { PUSHED_STRESS_KIND, opposingGmcKeys, pushedStressPoolDie, stressPoolCho
 import { DOOM_KIND, doomPoolChoices, doomSpendForContest } from "../rules/doom-pool.mjs";
 import { changeDoomPool, getDoomPool } from "../plot-points/doom-pool.mjs";
 import { modEnabled } from "../rules/mods.mjs";
+import { isSceneDistinction, sceneDistinctionChoices, sceneDistinctionSets } from "../rules/scene-distinctions.mjs";
 import { announce } from "../assets/roll-traits.mjs";
 import { actorFromKey, getTraitStore, rollerKeyOf, sendTraitStoreRequest } from "../assets/trait-store.mjs";
 
@@ -336,6 +337,66 @@ function opposingGmcs(target) {
 }
 
 /**
+ * The locations in the viewed scene whose scene distinctions anyone may add (p. 116; #101): the
+ * GMCs with a token in the scene, hidden or not, that show a scene distinctions set (a token's own
+ * actor for an unlinked token). A hidden token puts a location in the scene without showing it on
+ * the map; a location with no token isn't in the scene.
+ * @param {import("../rules/types.mjs").GameConfig} config
+ * @returns {Actor[]} each once, in token order
+ */
+function sceneLocations(config) {
+  const found = new Map();
+  for ( const token of game.scenes?.viewed?.tokens ?? [] ) {
+    const actor = token.actor;
+    if ( (actor?.type !== "gmc") || found.has(actor.uuid) ) continue;
+    if ( sceneDistinctionSets(config, actor.system.toObject()).length ) found.set(actor.uuid, actor);
+  }
+  return [...found.values()];
+}
+
+/**
+ * Whether the current user may add a trait as a scene distinction of a location in the viewed
+ * scene, with no permission on the location's sheet (sceneLocations, isSceneDistinction).
+ * @param {Actor} actor
+ * @param {import("../rules/types.mjs").GameConfig} config
+ * @param {string|null} setId
+ * @param {string} traitId
+ * @returns {boolean}
+ */
+function inSceneDistinction(actor, config, setId, traitId) {
+  if ( !sceneLocations(config).some(location => location.uuid === actor.uuid) ) return false;
+  return isSceneDistinction(config, actor.system.toObject(), setId, traitId);
+}
+
+/**
+ * The builder's scene distinctions section (#101): the scene distinctions of the locations in the
+ * viewed scene, for every user, each with whether it is in the pool already. Only the scene
+ * distinctions are read; nothing else of a location's sheet is shown.
+ * @param {import("../rules/types.mjs").PoolDie[]} pool
+ * @returns {object[]}
+ */
+function sceneDistinctionSection(pool) {
+  let config;
+  try {
+    config = getGameConfig();
+  }
+  catch {
+    return [];
+  }
+  const listed = poolTraits(pool);
+  const inPool = new Set((listed.ok ? listed.value : []).map(t => JSON.stringify([t.actorRef, t.setId, t.traitId])));
+  const locations = sceneLocations(config).map(a => ({ actorKey: a.uuid, name: a.name, system: a.system.toObject() }));
+  return sceneDistinctionChoices(config, locations).map(choice => ({
+    ...choice,
+    label: `${choice.location}: ${choice.name}`,
+    rating: choice.dice.map(size => `d${size}`).join(" "),
+    inPool: inPool.has(JSON.stringify([choice.actorKey, choice.setId, choice.traitId])),
+    addLabel: game.i18n.format("CORTEX.Sheet.Pool.Add", { trait: choice.name }),
+    hinderLabel: game.i18n.format("CORTEX.Sheet.Pool.Hinder", { trait: choice.name })
+  }));
+}
+
+/**
  * @param {import("../rules/types.mjs").PoolDie} die
  * @returns {string|undefined} the key of the choice a die came from: a stress die's PC and type,
  *   or a temporary trait's id
@@ -495,7 +556,8 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
       clearTarget: PoolBuilder.#onClearTarget,
       startContest: () => openStartDialog(),
       rollPool: PoolBuilder.#onRollPool,
-      addTemporaryTrait: PoolBuilder.#onAddTemporaryTrait
+      addTemporaryTrait: PoolBuilder.#onAddTemporaryTrait,
+      addSceneDistinction: PoolBuilder.#onAddSceneDistinction
     }
   };
 
@@ -541,6 +603,7 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
       groups: groupBySource(pool),
       summary: poolSummary(pool, destination.speaker),
       temporaryTraits: traitSection(pool, speakerKey(destination.speaker), destination.stale ? null : this.#target),
+      sceneDistinctions: sceneDistinctionSection(pool),
       sizes: DIE_SIZES,
       initialLevel: currentLevel ?? DIFFICULTY_LEVELS[0],
       levels: DIFFICULTY_LEVELS.map(level => ({
@@ -832,6 +895,32 @@ export default class PoolBuilder extends HandlebarsApplicationMixin(ApplicationV
   }
 
   /**
+   * Adds a scene distinction of a location in the viewed scene (#101), plainly or with Hinder.
+   * @this {PoolBuilder}
+   * @param {PointerEvent} _event
+   * @param {HTMLElement} target
+   */
+  static async #onAddSceneDistinction(_event, target) {
+    const { actorKey, setId, traitId, option } = target.dataset;
+    await this.addSceneDistinction(actorKey, setId, traitId, option || null);
+  }
+
+  /**
+   * Adds one scene distinction of a location in the viewed scene to the pool, through
+   * addTraitToPool (p. 116; #101). Public, so Quench calls the path a click takes.
+   * @param {string} actorKey - the location's actor uuid
+   * @param {string} setId
+   * @param {string} traitId
+   * @param {"hinder"|null} [option]
+   * @returns {Promise<boolean>} whether the trait is in the pool afterwards
+   */
+  async addSceneDistinction(actorKey, setId, traitId, option = null) {
+    const actor = actorFromKey(actorKey);
+    if ( !actor ) return refusePoolTrait("ACTOR_NOT_FOUND");
+    return addTraitToPool(actor, setId, traitId, option === "hinder" ? "hinder" : null, { open: true });
+  }
+
+  /**
    * @this {PoolBuilder}
    */
   static async #onRollPool() {
@@ -910,6 +999,14 @@ export async function removePoolDie(dieId, builder = instance) {
   if ( builder?.rendered ) await builder.render();
 }
 
+/**
+ * Renders the open builder again, so its scene distinctions follow the viewed scene: a token
+ * placed or removed, another scene viewed, or a location's traits changed (#101).
+ */
+export function refreshPoolBuilder() {
+  if ( instance?.rendered ) instance.render();
+}
+
 /** Opens the pool builder, bringing it to front if already open, or closes it if it is. */
 export function togglePoolBuilder() {
   if ( instance?.rendered ) {
@@ -986,8 +1083,8 @@ export async function openPoolBuilderFor(target) {
  * @returns {Promise<boolean>} whether the trait is in the pool afterwards
  */
 export async function addTraitToPool(actor, setId, traitId, option = null, { beside, open = true, subId = null } = {}) {
-  if ( !actor.testUserPermission(game.user, "OBSERVER") ) return false;
   if ( ["challenge", "hinderChallenge"].includes(option) && (!actor.isOwner || actor.compendium?.locked) ) {
+    if ( !actor.testUserPermission(game.user, "OBSERVER") ) return false;
     return refusePoolTrait("CHALLENGE_NEEDS_OWNER");
   }
   let config;
@@ -996,8 +1093,13 @@ export async function addTraitToPool(actor, setId, traitId, option = null, { bes
   }
   catch( err ) {
     console.error(err);
+    if ( !actor.testUserPermission(game.user, "OBSERVER") ) return false;
     return refusePoolTrait("INVALID_GAME_CONFIG");
   }
+  // A location's scene distinction is open to anyone while the location is in the viewed scene
+  // (p. 116; #101); everything else needs at least Observer on the sheet.
+  const sceneOnly = (subId === null) && inSceneDistinction(actor, config, setId, traitId);
+  if ( !actor.testUserPermission(game.user, "OBSERVER") && !sceneOnly ) return false;
   const added = await poolWrites.add(async () => {
     // A signature asset's scene boost from opportunities (A&C rules 14 and 20; step 4.9).
     const sceneBoost = getTraitStore().sceneBoosts.find(b => (b.actorId === actor.uuid) && (b.traitId === traitId)) ?? null;

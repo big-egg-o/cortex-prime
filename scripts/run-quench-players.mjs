@@ -202,6 +202,73 @@ async function checkOpposingGmcStress(gm, roller, rollerId) {
   }
 }
 
+/**
+ * #101: player 1, with no permission on a location's sheet, is offered the scene distinctions of a
+ * location whose token (hidden) is in the scene they view, can add one with Hinder, and isn't
+ * offered the location's other traits or a location with no token (p. 116).
+ */
+async function checkSceneDistinctions(gm, roller) {
+  const fixtures = await gm.evaluate(async () => {
+    const { DEFAULT_SCENE_DISTINCTIONS_SET: setId } = await import("/systems/cortex-prime/module/rules/game-config.mjs");
+    const crowd = foundry.utils.randomID(16);
+    const make = name => Actor.implementation.create({
+      name, type: "gmc", system: {
+        blocks: [setId, "free"], traits: { [setId]: { entries: [{ id: crowd, defId: null, name: "Panicked Crowd", dice: [8] }] } },
+        freeTraits: [{ id: foundry.utils.randomID(16), name: "Collapsing Floor", dice: [10] }]
+      }
+    });
+    const market = await make("[Players smoke] Market");
+    const offstage = await make("[Players smoke] Offstage");
+    let scene = game.scenes.active;
+    let createdScene = null;
+    if ( !scene ) {
+      scene = createdScene = await CONFIG.Scene.documentClass.create({ name: "[Players smoke] Scene", active: true });
+    }
+    const [token] = await scene.createEmbeddedDocuments("Token", [{
+      name: market.name, actorId: market.id, actorLink: true, hidden: true, x: 0, y: 0
+    }]);
+    return { setId, crowd, market: { id: market.id, uuid: market.uuid }, offstage: offstage.id,
+      sceneId: scene.id, createdScene: createdScene?.id ?? null, tokenId: token?.id ?? null };
+  });
+  try {
+    check("the GM puts a location's hidden token in the active scene", Boolean(fixtures.tokenId), fixtures);
+    if ( !fixtures.tokenId ) return;
+    await roller.waitForFunction(id => game.scenes.viewed?.tokens.has(id), fixtures.tokenId, { timeout: TIMEOUT_MS })
+      .catch(() => null);
+    const offered = await roller.evaluate(async f => {
+      const { openPoolBuilder } = await import("/systems/cortex-prime/module/apps/pool-builder.mjs");
+      await game.user.unsetFlag("cortex-prime", "pool");
+      const builder = await openPoolBuilder();
+      try {
+        const context = await builder._prepareContext({});
+        const added = await builder.addSceneDistinction(f.market.uuid, f.setId, f.crowd, "hinder");
+        return {
+          observer: game.actors.get(f.market.id)?.testUserPermission(game.user, "OBSERVER") ?? null,
+          names: context.sceneDistinctions.map(c => `${c.label} ${c.rating}`), added,
+          pool: builder.pool.map(d => [d.source?.kind, d.source?.traitId, d.size, d.source?.option ?? d.option ?? null])
+        };
+      } finally {
+        await builder.close();
+        await game.user.unsetFlag("cortex-prime", "pool");
+      }
+    }, fixtures);
+    check("player 1 can't observe the location", offered.observer === false, offered);
+    check("player 1 is offered the location's scene distinction", offered.names.includes("[Players smoke] Market: Panicked Crowd d8"), offered.names);
+    check("player 1 isn't offered the location's other traits", !offered.names.some(n => n.includes("Collapsing Floor")), offered.names);
+    check("player 1 isn't offered a location with no token in the scene", !offered.names.some(n => n.includes("Offstage")), offered.names);
+    check("player 1 adds the scene distinction with Hinder", offered.added === true
+      && offered.pool.length === 1 && offered.pool[0][1] === fixtures.crowd && offered.pool[0][2] === 4, offered);
+  } finally {
+    await gm.evaluate(async f => {
+      const scene = game.scenes.get(f.sceneId);
+      if ( f.tokenId && scene?.tokens.has(f.tokenId) ) await scene.deleteEmbeddedDocuments("Token", [f.tokenId]);
+      if ( f.createdScene ) await game.scenes.get(f.createdScene)?.delete();
+      const ids = [f.market.id, f.offstage].filter(id => game.actors.has(id));
+      if ( ids.length ) await Actor.implementation.deleteDocuments(ids);
+    }, fixtures);
+  }
+}
+
 /** Remove only the contest, ledger and PC created by this smoke run. */
 async function removeContestFixtures(gm, messageId, actorId) {
   await gm.evaluate(async ([id, pcId]) => {
@@ -235,6 +302,7 @@ async function main() {
     console.log("Three sessions ready.\n");
     await checkStaticTest(gm, p1, p2, p1Id);
     await checkOpposingGmcStress(gm, p1, p1Id);
+    await checkSceneDistinctions(gm, p1);
 
     // Starting: the message is the GM's, and its starter is the player the server reports.
     pc = await gm.evaluate(async owner => {

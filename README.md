@@ -30,6 +30,14 @@ current plot point balance. Selecting dice previews the pool's cost or gain. An 
 keeps its own balance. Its sheet and roll cards charge that copy.
 **Review pool** opens the Pool Builder for the current user.
 
+A location is a GMC with a **Scene distinctions** block. While its token is in the scene a
+player views, the Pool Builder lists its scene distinctions under **Scene distinctions** for
+everyone, with **Add** and **Hinder**, and no permission on the location's sheet is needed. A
+hidden token counts, so the GM can put a location in a scene without showing it on the map. A
+location with no token in the scene isn't listed. Only the scene distinctions are shown, nothing
+else from the location's sheet. In Game Configuration, the **Scene distinctions** feature marks
+which sets hold them; the default set has it.
+
 The classic character type is retired. **Create Actor** no longer offers it. When a world
 loads, the GM's client converts every stored classic character in place: one of the PC layout's
 kind becomes a PC, and any other kind becomes a GMC with the blocks its kind showed. This covers

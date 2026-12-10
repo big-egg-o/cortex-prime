@@ -136,6 +136,7 @@
       "TargetGone": "That test or contest no longer waits for this roll, so nothing was rolled.",
       "ClearTarget": "Roll for nothing in particular",
       "TemporaryTraits": "Assets and complications",
+      "SceneDistinctions": "Scene distinctions",
       "AddTrait": "Add to the pool",
       "TraitGroups": {
         "own": "The roller's",
@@ -678,7 +679,8 @@
         "sessionRelationships": "Relationships bought for a session",
         "stress": "Stress track",
         "trauma": "Trauma track",
-        "roles": "Roles (with the Roles mod)"
+        "roles": "Roles (with the Roles mod)",
+        "sceneDistinctions": "Scene distinctions (anyone in the scene may use them)"
       },
       "Errors": {
         "INVALID_GAME_CONFIG": "The configuration can't be read.",
