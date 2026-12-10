@@ -40,12 +40,14 @@ function hasDefeatedStatus(actor) {
 }
 
 /**
- * A combat on a new scene with one combatant for the actor's linked token.
+ * A combat on a new scene with one combatant for a token of the actor.
+ * @param {Actor} actor
+ * @param {boolean} [actorLink] - whether the token is linked to the actor
  * @returns {Promise<Combatant>}
  */
-async function inCombat(actor) {
+async function inCombat(actor, actorLink = true) {
   const scene = await getDocumentClass("Scene").create({ name: `${PREFIX} Arena`, flags });
-  const token = await actor.getTokenDocument({ x: 100, y: 100, actorLink: true });
+  const token = await actor.getTokenDocument({ x: 100, y: 100, actorLink });
   const [placed] = await scene.createEmbeddedDocuments("Token", [token.toObject()]);
   const combat = await getDocumentClass("Combat").create({ scene: scene.id, flags });
   const [combatant] = await combat.createEmbeddedDocuments("Combatant", [{ sceneId: scene.id, tokenId: placed.id, actorId: actor.id }]);
@@ -122,6 +124,22 @@ export function registerTakenOutBatch(quench) {
           const combatant = await inCombat(actor);
           await actor.update({ "system.freeTraits": [{ id: "cpQuenchMobTrait", name: "Goons", dice: [] }] });
           await waitFor(() => combatant.defeated && hasDefeatedStatus(actor), "the defeated mark");
+        });
+
+        it("on an unlinked token marks the token's own actor and leaves the base actor alone", async () => {
+          const actor = await Actor.implementation.create({
+            name: `${PREFIX} Thugs`, type: "gmc", flags,
+            system: {
+              blocks: ["mob"], mobTraitId: "cpQuenchMobTrait",
+              freeTraits: [{ id: "cpQuenchMobTrait", name: "Thugs", dice: [6] }]
+            }
+          });
+          const combatant = await inCombat(actor, false);
+          const synthetic = combatant.token.actor;
+          assert.notStrictEqual(synthetic, actor, "the token has its own actor");
+          await synthetic.update({ "system.freeTraits": [{ id: "cpQuenchMobTrait", name: "Thugs", dice: [] }] });
+          await waitFor(() => combatant.defeated && hasDefeatedStatus(combatant.token.actor), "the defeated mark");
+          assert.isFalse(hasDefeatedStatus(actor), "the base actor isn't marked");
         });
       });
     },
