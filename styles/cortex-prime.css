@@ -999,7 +999,8 @@
 .cortex-prime.trait-tracker .cp-complication .cp-tracker-die, .cortex-prime.actor-traits .cp-complication .cp-tracker-die { color: var(--color-level-error, #c33); }
 
 /* Temporary traits in the pool builder (step 4.8b): one row per trait, warnings under it. */
-.cortex-prime.pool-builder .window-content fieldset.cp-builder-traits {
+.cortex-prime.pool-builder .window-content fieldset.cp-builder-traits,
+.cortex-prime.pool-builder .window-content fieldset.cp-builder-scene {
   gap: 0.25rem;
   padding: 0.5rem 0.75rem;
 }
@@ -1012,7 +1013,8 @@
   flex-wrap: wrap;
 }
 
-.cortex-prime.pool-builder .window-content .cp-trait-choice > .form-fields {
+.cortex-prime.pool-builder .window-content .cp-trait-choice > .form-fields,
+.cortex-prime.pool-builder .window-content .cp-scene-distinction > .form-fields {
   flex: none;
   width: auto;
 }

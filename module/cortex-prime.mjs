@@ -16,7 +16,7 @@ import { registerTraitStore } from "./assets/trait-store.mjs";
 import TraitTrackerApp from "./apps/trait-tracker-app.mjs";
 import ActorTraitsApp from "./apps/actor-traits-app.mjs";
 import { onRenderPoolRollMessage, preloadPoolRollCardTemplate } from "./dice/pool-roll-card.mjs";
-import { openPoolBuilder, refreshPoolDestination, togglePoolBuilder } from "./apps/pool-builder.mjs";
+import { openPoolBuilder, refreshPoolBuilder, refreshPoolDestination, togglePoolBuilder } from "./apps/pool-builder.mjs";
 import { registerSettings } from "./config/settings.mjs";
 import { registerContestQuery } from "./contest/relay.mjs";
 import {
@@ -51,6 +51,11 @@ Hooks.once("init", () => {
     CharacterSheet.refreshPoolFooters();
     const builder = foundry.applications.instances.get("cortex-prime-pool-builder");
     if ( builder?.rendered ) builder.render();
+  });
+  // The builder's scene distinctions follow the locations in the viewed scene (p. 116; #101).
+  for ( const hook of ["createToken", "deleteToken", "canvasReady"] ) Hooks.on(hook, () => refreshPoolBuilder());
+  Hooks.on("updateActor", actor => {
+    if ( actor.type === "gmc" ) refreshPoolBuilder();
   });
   Hooks.on("updateChatMessage", refreshPoolDestination);
   Hooks.on("deleteChatMessage", refreshPoolDestination);

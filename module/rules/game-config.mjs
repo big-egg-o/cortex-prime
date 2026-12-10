@@ -10,7 +10,10 @@ import { DIE_SIZES } from "./types.mjs";
 import { MOD_IDS, checkMods } from "./mods.mjs";
 
 /** The current version of the game configuration's shape. */
-export const GAME_CONFIG_SCHEMA_VERSION = 1;
+export const GAME_CONFIG_SCHEMA_VERSION = 2;
+
+/** The id of the default configuration's scene distinctions set (defaultGameConfig). */
+export const DEFAULT_SCENE_DISTINCTIONS_SET = "cpSetSceneDistin";
 
 /** What a set does in the game (rule 7, rule 10). */
 export const TRAIT_SET_ROLES = Object.freeze(["distinctions", "prime", "other"]);
@@ -37,10 +40,14 @@ export const EXTRA_TRAIT_RULES = Object.freeze(["pp", "none"]);
  *
  * `roles` marks the set that holds the game's roles for the Roles mod (Handbook p. 58); with the
  * mod on, a PC's edit sheet shows the usual starting array beside it. It is guidance only.
+ *
+ * `sceneDistinctions` marks a set whose traits are a location's scene distinctions: any character
+ * in the scene may use them (Locations as GMCs, Prime Core, p. 116; RQ-031), so the pool builder
+ * offers them to every user while the location is in the viewed scene, without access to its sheet.
  */
 export const TRAIT_SET_FEATURES = Object.freeze([
   "description", "sfx", "statements", "tags", "subTraits", "hinder", "setSfx", "shutDown", "multiDiceChallenges",
-  "signatureAssets", "sessionRelationships", "roles", "stress", "trauma"
+  "signatureAssets", "sessionRelationships", "roles", "stress", "trauma", "sceneDistinctions"
 ]);
 
 /** The features that mark a set for the in-play actions; a set carries at most one of them. */
@@ -51,7 +58,9 @@ export const TRAIT_SET_MARKS = Object.freeze(["signatureAssets", "sessionRelatio
  * leave them out, which reads as off; the stored setting's schema fills them in as off when it
  * is cleaned, so no migration step is needed (as for the character model, ADR-045).
  */
-const LATER_TRAIT_SET_FEATURES = Object.freeze(["multiDiceChallenges", "signatureAssets", "sessionRelationships", "roles", "stress", "trauma"]);
+const LATER_TRAIT_SET_FEATURES = Object.freeze([
+  "multiDiceChallenges", "signatureAssets", "sessionRelationships", "roles", "stress", "trauma", "sceneDistinctions"
+]);
 
 /** The fewest sets in the prime role the Handbook advises (rule 7; Handbook p. 26, p. 47; ADR-041). */
 const MIN_PRIME_SETS = 2;
@@ -384,7 +393,8 @@ function features(...on) {
  *   has at least d4 in each skill (p. 58).
  * - Scene distinctions: a location's distinctions, in their own open set (RQ-031) that allows
  *   several dice, so a scene distinction an SFX splits into two dice can be stored (TS-07;
- *   p. 116; ADR-037 consequences). Hinder and SFX are on, as for any distinction (p. 116). Its
+ *   p. 116; ADR-037 consequences). Hinder and SFX are on, as for any distinction (p. 116), and
+ *   the set is marked as scene distinctions, so players in the scene can use them. Its
  *   role is "other": it belongs to locations and doesn't take the place of the characters'
  *   distinctions.
  * - Mob trait: an open set whose ratings are several dice of one size, so a mixed rating is
@@ -424,8 +434,8 @@ export function defaultGameConfig() {
       usualMin: 4, usualMax: 12, startingRating: 4, fallbackDie: 4, features: features("shutDown")
     }),
     set({
-      id: "cpSetSceneDistin", name: "Scene distinctions", role: "other", list: "open", multiDice: true,
-      startingRating: 8, features: features("sfx", "hinder", "shutDown")
+      id: DEFAULT_SCENE_DISTINCTIONS_SET, name: "Scene distinctions", role: "other", list: "open", multiDice: true,
+      startingRating: 8, features: features("sfx", "hinder", "shutDown", "sceneDistinctions")
     }),
     set({
       id: "cpSetMobTrait000", name: "Mob trait", role: "other", list: "open", multiDice: true, sameSizeDice: true,
@@ -445,4 +455,23 @@ export function defaultGameConfig() {
       { id: "cpKindLocation00", name: "Location", traitSetIds: ["cpSetSceneDistin"], freeTraits: true }
     ]
   };
+}
+
+/**
+ * Migration of a stored configuration to schema version 2: the default scene distinctions set
+ * (DEFAULT_SCENE_DISTINCTIONS_SET) gets the `sceneDistinctions` feature, which version 1 didn't
+ * have, so players keep the scene distinctions the default set already held (#101). Only a set
+ * with the default id whose stored features leave the feature out is changed; a set that says
+ * either way, any other set, and data without trait sets (a partial update) are left as they are,
+ * so the step can run again on data it has already migrated.
+ * @param {object} source - a copy of the stored configuration, possibly partial
+ * @returns {object} the same object
+ */
+export function markDefaultSceneDistinctions(source) {
+  if ( !Array.isArray(source?.traitSets) ) return source;
+  for ( const set of source.traitSets ) {
+    if ( !isPlainObject(set) || (set.id !== DEFAULT_SCENE_DISTINCTIONS_SET) || !isPlainObject(set.features) ) continue;
+    if ( set.features.sceneDistinctions === undefined ) set.features.sceneDistinctions = true;
+  }
+  return source;
 }
