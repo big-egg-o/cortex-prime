@@ -130,6 +130,14 @@ export function registerGameConfigBatch(quench) {
             assert.equal(set.traits[0].name, "Stress");
             assert.include(config.actorKinds[0].traitSetIds, set.id);
             assert.isTrue(config.mods.stress.enabled);
+
+            // ADR-061: the Trauma set added next gets the Stress set's type names, so they pair.
+            app.element.querySelector('[data-action="addHarmTrack"][data-feature="trauma"]').click();
+            await waitFor(() => app.element.querySelector('[name="mods.trauma.enabled"]')?.checked);
+            await save(app);
+            const trauma = getGameConfig().traitSets.find(s => s.features.trauma);
+            assert.equal(trauma.name, "Trauma");
+            assert.deepEqual(trauma.traits.map(def => def.name), ["Stress"]);
           } finally {
             await app.close({ animate: false });
           }

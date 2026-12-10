@@ -347,6 +347,15 @@ function markUsed(rolled, used) {
 }
 
 /**
+ * The card label of a hitch's doom action: the added die, or the stepped die's sizes before and after.
+ * @param {{die: number, from: number|null}} fed - doomFromHitch's value
+ * @returns {string}
+ */
+function doomLabel({ die, from }) {
+  return from === null ? `d${die}` : `d${from} → d${die}`;
+}
+
+/**
  * The GM activates a player's hitches (rules 16 and 17; RQ-045). Each allocation's hitches make one
  * new complication (d6, stepped up once for each further hitch) or step a complication the character
  * already has up once per hitch, past d12 as in rule 25 and RQ-048. Each allocation pays the roller
@@ -442,7 +451,7 @@ export function applyHitches(input) {
       doom = fed.value.dice;
       const acting = dice.reduce((a, b) => (b.size > a.size ? b : a));
       doomLines.push({
-        reason: "HITCH_DOOM", direction: "gain", amount: 1, label: `d${fed.value.die}`, sourceId: acting.id, usableThisRoll: false
+        reason: "HITCH_DOOM", direction: "gain", amount: 1, label: doomLabel(fed.value), sourceId: acting.id, usableThisRoll: false
       });
     }
     else return fail("INVALID_INPUT");

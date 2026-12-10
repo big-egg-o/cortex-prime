@@ -18,6 +18,7 @@ import { actorFromKey, getTraitStore, notifyTraitStoreResult, sendTraitStoreRequ
 import { getGameConfig } from "../config/settings.mjs";
 import { stressTypes } from "../rules/stress.mjs";
 import { notifyStressOutcome } from "../apps/stress-notices.mjs";
+import { checkedInput } from "../apps/checked-input.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 const SYSTEM_ID = "cortex-prime";
@@ -240,11 +241,21 @@ export async function openConsequenceDialog(message) {
     </fieldset>`;
   }).join("");
   const content = `<p class="hint">${i18n.localize("CORTEX.Assets.Consequence.Hint")}</p>${rows}`;
-  const data = await DialogV2.input({
-    window: { title: "CORTEX.Assets.Consequence.Title" }, content,
+  // The dialog stays open until every new complication it gives has a name and harm goes to stress.
+  const complete = data => {
+    for ( const o of open ) {
+      if ( !o.required && !data[`give.${o.key}`] ) continue;
+      const choice = String(data[`target.${o.key}`] ?? "new");
+      if ( (o.cause === HARM_CAUSE) && !choice.startsWith("stress|") ) return notifyTraitStoreResult({ ok: false, code: "HARM_NEEDS_STRESS" });
+      if ( (choice === "new") && !String(data[`name.${o.key}`] ?? "").trim() ) return notifyTraitStoreResult({ ok: false, code: "NAME_REQUIRED" });
+    }
+    return true;
+  };
+  const data = await checkedInput({
+    window: { title: "CORTEX.Assets.Consequence.Title" }, content, check: complete,
     ok: { label: "CORTEX.Assets.Consequence.Apply", icon: "fa-solid fa-triangle-exclamation" }
   });
-  if ( !data || (typeof data !== "object") ) return false;
+  if ( !data ) return false;
   const items = [];
   for ( const o of open ) {
     if ( !o.required && !data[`give.${o.key}`] ) continue;
@@ -303,11 +314,12 @@ export async function openEffectAssetDialog(message) {
         ["none", i18n.localize("CORTEX.Assets.EffectAsset.NoCap")], ...DIE_SIZES.map(s => [String(s), `d${s}`])
       ], "none")}</select></div>
       <p class="hint">${i18n.localize("CORTEX.Assets.EffectAsset.CapHint")}</p></div>` : ""}`;
-  const data = await DialogV2.input({
-    window: { title: "CORTEX.Assets.EffectAsset.Title" }, content,
+  const named = data => Boolean(String(data.name ?? "").trim()) || notifyTraitStoreResult({ ok: false, code: "ASSET_NAME_REQUIRED" });
+  const data = await checkedInput({
+    window: { title: "CORTEX.Assets.EffectAsset.Title" }, content, check: named,
     ok: { label: "CORTEX.Assets.EffectAsset.Create", icon: "fa-solid fa-plus" }
   });
-  if ( !data || (typeof data !== "object") ) return false;
+  if ( !data ) return false;
   const name = String(data.name ?? "").trim();
   if ( !name ) return notifyTraitStoreResult({ ok: false, code: "ASSET_NAME_REQUIRED" });
   const payload = {

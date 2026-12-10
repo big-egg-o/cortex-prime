@@ -36,6 +36,25 @@ describe("Stress and Trauma tracks (MOD, Handbook pp. 39–41)", () => {
     expect(restStressChanges(config, system).value).toEqual({});
   });
 
+  it("gives the second track the first track's type names, so the types pair (ADR-061)", () => {
+    let index = 0;
+    const makeId = () => String(++index).padStart(16, "0");
+    for ( const [first, second] of [["stress", "trauma"], ["trauma", "stress"]] ) {
+      const name = { stress: "Stress", trauma: "Trauma" };
+      let config = addHarmTrack(defaultGameConfig(), first, name[first], makeId);
+      config.traitSets.at(-1).traits.push({ id: makeId(), name: "Mental" });
+      config = addHarmTrack(config, second, name[second], makeId);
+      const [a, b] = config.traitSets.slice(-2);
+      expect(b.name).toBe(name[second]);
+      expect(b.traits.map(def => def.name)).toEqual([name[first], "Mental"]);
+      expect(new Set(b.traits.map(def => def.id)).size).toBe(2);
+      expect(b.traits.some(def => a.traits.some(x => x.id === def.id))).toBe(false);
+      expect(validateGameConfig(config).ok).toBe(true);
+    }
+    const alone = addHarmTrack(defaultGameConfig(), "trauma", "Trauma", makeId).traitSets.at(-1);
+    expect(alone.traits.map(def => def.name)).toEqual(["Trauma"]);
+  });
+
   it("refuses a stored multi-die rating without changing the actor", () => {
     const { config, system, entries } = tracks();
     entries[0].dice = [8, 8];
@@ -208,7 +227,8 @@ describe("Taking stress (MOD, Handbook pp. 39–41)", () => {
   });
 
   it("refuses a stress past d12 when no trauma type has the same name, and stays off with the switch", () => {
-    const { config, stress, typeId, makeId, system } = harm({ traumaName: "Wounds" });
+    const { config, stress, trauma, typeId, makeId, system } = harm({ traumaName: "Wounds" });
+    trauma.traits[0].name = "Wounds";
     const start = apply(system, { [stress.id]: { entries: [{ id: makeId(), defId: typeId, name: "Fatigue", dice: [12] }] } });
     expect(takeStressChanges(config, start, { setId: stress.id, typeId, incoming: 8 }, makeId))
       .toEqual({ ok: false, code: "NO_MATCHING_TRAUMA" });

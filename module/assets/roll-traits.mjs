@@ -14,6 +14,7 @@ import { modEnabled } from "../rules/mods.mjs";
 import { getDoomPool } from "../plot-points/doom-pool.mjs";
 import { doomStepSizes } from "../rules/doom-pool.mjs";
 import { usedD4ComplicationIds } from "../rules/trait-store.mjs";
+import { checkedInput } from "../apps/checked-input.mjs";
 import {
   HITCHES_DONE_FLAG, actorFromKey, getTraitStore, markedFactsOf, notifyTraitStoreResult, rollerKeyOf, sendTraitStoreRequest
 } from "./trait-store.mjs";
@@ -132,11 +133,14 @@ export async function openHitchDialog(message) {
       <div class="form-fields"><input type="text" name="name" autofocus></div></div>
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Finish")}</label>
       <div class="form-fields"><input type="checkbox" name="finish" checked></div></div>`;
-  const data = await DialogV2.input({
-    window: { title: "CORTEX.Assets.Hitches.Title" }, content,
+  // A new complication needs a name; the dialog stays open until it has one.
+  const named = data => (data.target !== "new") || Boolean(String(data.name ?? "").trim())
+    || notifyTraitStoreResult({ ok: false, code: "NAME_REQUIRED" });
+  const data = await checkedInput({
+    window: { title: "CORTEX.Assets.Hitches.Title" }, content, check: named,
     ok: { label: "CORTEX.Assets.Hitches.Activate", icon: "fa-solid fa-bolt" }
   });
-  if ( !data || (typeof data !== "object") ) return false;
+  if ( !data ) return false;
   const hitchIds = botch ? message.system.rolled.map(d => d.id) : open.filter(d => data[`die.${d.id}`]).map(d => d.id);
   if ( !hitchIds.length ) return false;
   let target;
