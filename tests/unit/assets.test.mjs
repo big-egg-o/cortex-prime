@@ -207,6 +207,11 @@ describe("hitches into the doom pool (Doom Pool (MOD), Handbook p. 32)", () => {
       .toEqual([10]);
   });
 
+  it("labels a stepped doom die with its sizes before and after", () => {
+    const result = doom(roll("d6:1", "d4:1", "d8:6"), [{ hitchIds: ["r0", "r1"], target: { kind: "doom", stepSize: 6 } }], [6]).value;
+    expect(result.ppLines.map(line => line.label)).toEqual(["d6 → d10"]);
+  });
+
   it("DM-05: refuses stepping a smaller doom die, a d12, or steps past d12", () => {
     const step = (stepSize, pool, ...faces) => doom(roll(...faces), [{ hitchIds: faces.map((_, i) => `r${i}`).filter((_, i) => faces[i].endsWith(":1")), target: { kind: "doom", stepSize } }], pool);
     expect(step(8, [8, 12], "d10:1", "d6:5")).toEqual({ ok: false, code: "DOOM_STEP_SMALLER" });

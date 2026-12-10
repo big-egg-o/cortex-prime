@@ -76,15 +76,27 @@ export function addTraitSet(draft, id, name) {
   return copy;
 }
 
-/** Add a one-type Stress or Trauma track to the current PC layout in the draft. */
+/**
+ * Add a Stress or Trauma track to the current PC layout in the draft. A trauma type pairs with the
+ * stress type of the same name (ADR-061), so when the layout already has the other track, the new
+ * set copies that track's type names; otherwise it gets one type named like the set.
+ * @param {import("../rules/types.mjs").GameConfig} draft
+ * @param {"stress"|"trauma"} feature
+ * @param {string} name - the new set's name
+ * @param {() => string} makeId
+ * @returns {import("../rules/types.mjs").GameConfig}
+ */
 export function addHarmTrack(draft, feature, name, makeId) {
   const layout = draft.actorKinds.find(kind => kind.id === pcLayoutId(draft));
   if ( !layout || !["stress", "trauma"].includes(feature) ) return draft;
+  const other = feature === "stress" ? "trauma" : "stress";
+  const paired = draft.traitSets.find(set => layout.traitSetIds.includes(set.id) && set.features?.[other]);
+  const typeNames = paired?.traits.length ? paired.traits.map(def => def.name) : [name];
   const setId = makeId();
   const copy = addTraitSet(draft, setId, name);
   const set = copy.traitSets.at(-1);
   set.list = "fixed";
-  set.traits = [{ id: makeId(), name }];
+  set.traits = typeNames.map(typeName => ({ id: makeId(), name: typeName }));
   set.features.shutDown = false;
   set.features[feature] = true;
   copy.actorKinds.find(kind => kind.id === layout.id).traitSetIds.push(setId);

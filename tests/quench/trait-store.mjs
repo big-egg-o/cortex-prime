@@ -341,7 +341,7 @@ export function registerTraitStoreBatch(quench) {
           const stepped = await feed(["d2"], 10);
           assert.isTrue(stepped.ok, stepped.code);
           assert.deepEqual(getDoomPool(), [6, 10, 10, 12]);
-          assert.deepEqual(several.system.pp.otherLines.map(l => [l.reason, l.label]), [["HITCH_DOOM", "d12"]]);
+          assert.deepEqual(several.system.pp.otherLines.map(l => [l.reason, l.label]), [["HITCH_DOOM", "d10 → d12"]]);
           assert.deepEqual(await feed(["d1"], null, true), { ok: false, code: "DUPLICATE_TARGET" });
         });
       });
@@ -589,6 +589,7 @@ export function registerTraitStoreBatch(quench) {
           const config = getGameConfig();
           let harm = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID(16));
           harm = addHarmTrack(harm, "trauma", "Wounds", () => foundry.utils.randomID(16));
+          harm.traitSets.find(set => set.features.trauma).traits[0].name = "Wounds";
           const stress = harm.traitSets.find(set => set.features.stress);
           const typeId = stress.traits[0].id;
           await game.settings.set(SYSTEM_ID, GAME_CONFIG_SETTING, harm);
