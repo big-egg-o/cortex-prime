@@ -202,6 +202,29 @@ export function registerBuilderBatch(quench) {
           assert.equal(field("difficultyLevel").value, "easy", "a submitted choice follows the stored dice");
         });
 
+        it("a pool with no character's trait speaks as the rolling user, not the user's character (#100)", async () => {
+          const actor = await Actor.implementation.create({ name: "[Quench] builder speaker", type: "pc" });
+          const character = game.user.character?.id ?? null;
+          try {
+            // An assigned character is what ChatMessage.getSpeaker() falls back on, like a selected token.
+            await game.user.update({ character: actor.id });
+            const app = await openBuilder();
+            await app.addDie(8, "Difficulty");
+            await app.addDie(8, "Difficulty");
+
+            const message = await app.rollPool([4, 6]);
+            messages.push(message);
+
+            assert.isNull(message.speaker.actor, "no actor speaks for a pool without traits");
+            assert.isNull(message.speaker.token);
+            assert.equal(message.speaker.alias, game.user.name);
+          }
+          finally {
+            await game.user.update({ character });
+            await actor.delete();
+          }
+        });
+
         it("can't roll an empty pool", async () => {
           const app = await openBuilder();
           assert.lengthOf(app.pool, 0);
