@@ -100,8 +100,8 @@ export function announce(result) {
 
 /**
  * The GM's hitch choice for a player's roll: the chosen hitches make a new complication for the
- * roller, or step up one of the roller's complications; on a botch every die makes one. "That's
- * all" finishes the choice.
+ * roller, or step up one of the roller's complications; on a botch every die makes one, or feeds the
+ * doom pool (RQ-079 A). "That's all" finishes the choice.
  * @param {ChatMessage} message
  * @returns {Promise<boolean>} whether a request went through
  */
@@ -112,10 +112,12 @@ export async function openHitchDialog(message) {
   const rollerKey = rollerKeyOf(message);
   const existing = getTraitStore().traits.filter(t => (t.kind === "complication") && (t.holder.actorId === rollerKey));
   // Doom Pool (MOD, p. 32; RQ-065 A, RQ-066 A): once per roll the chosen hitches add a die or step
-  // one up; the engine checks sizes. A botch can't feed the pool.
+  // one up; the engine checks sizes. A botch can feed it with every die, for no PP (RQ-079 A), so
+  // only the largest die decides which doom dice it can step.
   const doomFed = (message.system.pp?.otherLines ?? []).some(line => line.reason === "HITCH_DOOM");
-  const doomSizes = (!botch && !doomFed && modEnabled(getGameConfig(), "doomPool"))
-    ? doomStepSizes(getDoomPool(), open.map(d => d.size)) : null;
+  const hitchSizes = open.map(d => d.size);
+  const doomSizes = (open.length && !doomFed && modEnabled(getGameConfig(), "doomPool"))
+    ? doomStepSizes(getDoomPool(), botch ? [Math.max(...hitchSizes)] : hitchSizes) : null;
   const pushed = pushedStressDie(message);
   const content = `
     ${botch ? `<p class="hint">${i18n.localize("CORTEX.Assets.Hitches.BotchHint")}</p>` : `<fieldset><legend>${i18n.localize("CORTEX.Assets.Hitches.Dice")}</legend>${dieChecks(open)}</fieldset>`}
@@ -128,7 +130,7 @@ export async function openHitchDialog(message) {
         ...(pushed ? [["pushedStress", i18n.format("CORTEX.Assets.Hitches.PushedStress", { name: pushed.source.label })]] : [])
       ])}</select></div></div>
     ${pushed ? `<p class="hint">${i18n.localize("CORTEX.Assets.Hitches.PushedStressHint")}</p>` : ""}
-    ${doomSizes ? `<p class="hint">${i18n.localize("CORTEX.Doom.FromHitchHint")}</p>` : ""}
+    ${doomSizes ? `<p class="hint">${i18n.localize(botch ? "CORTEX.Doom.FromBotchHint" : "CORTEX.Doom.FromHitchHint")}</p>` : ""}
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Name")}</label>
       <div class="form-fields"><input type="text" name="name" autofocus></div></div>
     <div class="form-group"><label>${i18n.localize("CORTEX.Assets.Hitches.Finish")}</label>
