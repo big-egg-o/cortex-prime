@@ -421,6 +421,16 @@ function rollDestination(pool, target) {
   return destination;
 }
 
+/**
+ * The rolling user as speaker, with no actor or token. ChatMessage.getSpeaker() with no actor would
+ * pick a selected token or the user's assigned character, whose plot points, assets and extra-result
+ * costs then wrongly apply to a pool that holds no trait of theirs (issue #100).
+ * @returns {{scene: string|null, actor: null, token: null, alias: string}}
+ */
+function userSpeaker() {
+  return { scene: canvas.scene?.id ?? null, actor: null, token: null, alias: game.user.name };
+}
+
 /** rollDestination without the stressed-out check. */
 function destinationOf(pool, target) {
   const fit = target && targetFit(target);
@@ -439,7 +449,7 @@ function destinationOf(pool, target) {
   // A pool with no trait dice speaks for the PC whose stress was pushed into it, who pays for it.
   const pushed = refs.size ? null : pool.find(d => d.source?.kind === PUSHED_STRESS_KIND);
   const actor = refs.size === 1 ? findPoolActor(traits[0]) : (pushed ? actorFromKey(pushed.source.actorId) : null);
-  const speaker = actor ? ChatMessage.getSpeaker({ actor }) : ChatMessage.getSpeaker();
+  const speaker = actor ? ChatMessage.getSpeaker({ actor }) : userSpeaker();
   return { speaker, banner: game.i18n.format("CORTEX.Builder.Standalone", { name: speaker.alias }) };
 }
 
