@@ -366,6 +366,41 @@ export function registerCharacterSheetBatch(quench) {
           assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
         });
 
+        it("lets the GM add a GMC's own stress type to a fixed Stress block and give it stress (#103)", async () => {
+          const config = addHarmTrack(defaultGameConfig(), "stress", "Harm", newId);
+          const stress = config.traitSets.at(-1);
+          await storeConfig(config);
+          const actor = await Actor.implementation.create({
+            name: "[Quench] Own stress", type: "gmc", flags: { [SYSTEM_ID]: { [FLAG_KEY]: true } }, system: { blocks: [stress.id] }
+          });
+          const sheet = await openSheet(actor);
+          const block = () => sheet.element.querySelector(`[data-set-id="${stress.id}"]`);
+          const clickAndRender = async button => {
+            const rendered = nextRender(sheet);
+            button.click();
+            await rendered;
+          };
+          await clickAndRender(sheet.element.querySelector('[data-action="toggleEdit"]'));
+          const updated = nextUpdate(actor);
+          block().querySelector('[data-action="addTrait"]').click();
+          await updated;
+          const [own] = storedSystem(actor).traits[stress.id].entries;
+          assert.isNull(own.defId);
+          await nextRenderOrNow(sheet);
+          assert.exists(block().querySelector(`input[name="names.${stress.id}.${own.id}"]`));
+          await clickAndRender(sheet.element.querySelector('[data-action="toggleEdit"]'));
+          const dialog = foundry.applications.api.DialogV2;
+          const original = dialog.input;
+          try {
+            dialog.input = async () => ({ incoming: "8" });
+            await clickAndRender(block().querySelector(`[data-pool-trait-id="${own.id}"] [data-action="takeStress"]`));
+          } finally {
+            dialog.input = original;
+          }
+          assert.deepEqual(storedSystem(actor).traits[stress.id].entries.find(e => e.id === own.id).dice, [8]);
+          assert.exists(block().querySelector(`[data-pool-trait-id="${own.id}"] [data-action="recoverTrack"]`));
+        });
+
         it("the GM reinstates a PC who is out of the game, after confirming (Trauma, p. 41)", async () => {
           let config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", newId);
           config = addHarmTrack(config, "trauma", "Fatigue", newId);

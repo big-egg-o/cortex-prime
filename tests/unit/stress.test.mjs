@@ -3,7 +3,7 @@ import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
 import { defaultGameConfig, validateGameConfig } from "../../module/rules/game-config.mjs";
 import { DEFAULT_MOB_SET, actorLayout } from "../../module/rules/actor-layout.mjs";
 import {
-  endStressedOutChanges, gmcThreat, harmStatus, opposingGmcKeys, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressedOutRoll, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
+  endStressedOutChanges, gmcThreat, harmStatus, holdsOwnTrackTypes, isOwnTrackEntry, opposingGmcKeys, pushStressChanges, pushableStress, pushedStressPoolDie, recoverTrackChanges, reinstateChanges, restStressChanges, stressPoolChoices, stressSetOfType, stressStayIn, stressedOutRoll, stressTypes, stressAfterHit, takeStressChanges, trackAfterRecovery, traumaAfterStressOut, traumaTypes
 } from "../../module/rules/stress.mjs";
 
 function tracks() {
@@ -634,5 +634,59 @@ describe("opposingGmcKeys (RQ-076 A)", () => {
       { key: "initiator", actorKey: "Scene.s.Token.t.Actor.drake", gmc: true }, { key: "opposition", actorKey: "Actor.ana", gmc: false }
     ] };
     expect(opposingGmcKeys(card, [])).toEqual(["Scene.s.Token.t.Actor.drake"]);
+  });
+});
+
+describe("A GMC's own stress types in a fixed Stress set (#103; Stress, MOD, p. 39; p. 115; RQ-075 A)", () => {
+  const ownId = "chained000000001";
+  const own = (dice = []) => ({ id: ownId, defId: null, name: "Chained down", dice });
+  const withOwn = (h, dice) => apply(h.system, { [h.stress.id]: { entries: [own(dice)] } });
+
+  it("lists a GMC's own entry after the set's types, and ignores one on a PC or one without a name", () => {
+    const h = gmc();
+    expect(holdsOwnTrackTypes(h.system, h.stress)).toBe(true);
+    expect(stressTypes(h.config, withOwn(h, [6]))).toEqual([
+      { setId: h.stress.id, typeId: h.typeId, name: "Fatigue", die: null },
+      { setId: h.stress.id, typeId: ownId, name: "Chained down", die: 6 }
+    ]);
+    const pc = { traits: { [h.stress.id]: { entries: [own([6])] } } };
+    expect(holdsOwnTrackTypes(pc, h.stress)).toBe(false);
+    expect(stressTypes(h.config, pc).map(t => t.typeId)).toEqual([h.typeId]);
+    const nameless = apply(h.system, { [h.stress.id]: { entries: [{ ...own([6]), name: " " }] } });
+    expect(stressTypes(h.config, nameless).map(t => t.typeId)).toEqual([h.typeId]);
+    expect(isOwnTrackEntry(h.system, h.stress, { ...own(), defId: h.typeId })).toBe(false);
+  });
+
+  it("takes, rests and recovers stress on an own type like any other", () => {
+    const h = gmc();
+    const hit = takeStressChanges(h.config, withOwn(h, []), { setId: h.stress.id, typeId: ownId, incoming: 8 }, h.makeId);
+    expect(hit.value.outcome).toMatchObject({ stress: 8, stressedOut: false });
+    const now = applyGmc(withOwn(h, []), hit.value);
+    expect(now.traits[h.stress.id].entries).toEqual([own([8])]);
+    expect(restStressChanges(h.config, now).value[h.stress.id].entries).toEqual([own([6])]);
+    const recovered = recoverTrackChanges(h.config, now,
+      { track: "stress", setId: h.stress.id, typeId: ownId, beaten: true, effect: 10 }, h.makeId);
+    expect(recovered.value.traits[h.stress.id].entries).toEqual([own([])]);
+    expect(stressSetOfType(h.config, now, ownId)).toBe(h.stress.id);
+  });
+
+  it("stresses the GMC out past d12 with trauma of the own type's name (p. 41)", () => {
+    const h = gmc({ trauma: true });
+    const hit = takeStressChanges(h.config, withOwn(h, [12]), { setId: h.stress.id, typeId: ownId, incoming: 6 }, h.makeId);
+    expect(hit.value.outcome).toMatchObject({ stressedOut: true, trauma: 6 });
+    const traumaEntry = hit.value.traits[h.trauma.id].entries.at(-1);
+    expect(traumaEntry).toMatchObject({ defId: null, name: "Chained down", dice: [6] });
+    const now = applyGmc(withOwn(h, [12]), hit.value);
+    expect(harmStatus(h.config, now).stressedOut).toBe(true);
+    expect(traumaTypes(h.config, now).map(t => t.name)).toEqual(["Fatigue", "Chained down"]);
+    const again = takeStressChanges(h.config, now, { setId: h.stress.id, typeId: ownId, incoming: 8 }, h.makeId);
+    expect(again.value.outcome).toMatchObject({ toTrauma: true, trauma: 8 });
+    expect(again.value.traits[h.trauma.id].entries.at(-1)).toMatchObject({ id: traumaEntry.id, dice: [8] });
+  });
+
+  it("offers an own type in the pool builder", () => {
+    const h = gmc();
+    const choices = stressPoolChoices(h.config, [{ actorKey: "G", name: "Dragonling", system: withOwn(h, [8]) }], null);
+    expect(choices.map(c => [c.traitId, c.name, c.size])).toEqual([[`G#${ownId}`, "Dragonling: Chained down", 8]]);
   });
 });

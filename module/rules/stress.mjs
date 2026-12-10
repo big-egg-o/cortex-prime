@@ -54,15 +54,60 @@ export function gmcThreat(system) {
   return null;
 }
 
-/** Whether a stored entry belongs to a type the set still defines (an orphaned entry is left alone). */
-function visibleEntry(set, entry) {
-  return set.list !== "fixed" || set.traits.some(def => def.id === entry.defId);
+/**
+ * Whether a GMC may hold types of its own in a set: a fixed Stress or Trauma set, which for a PC
+ * holds only the types the game configuration defines. A GMC's own types are entries with no
+ * definition and a name, such as a "Chained down" stress for one creature (RQ-075 A; Stress, MOD,
+ * p. 39; minor GMCs' free-form traits, p. 115). An open set takes any type anyway.
+ * @param {object} system - the actor's system data
+ * @param {object} set - the set's definition
+ * @returns {boolean}
+ */
+export function holdsOwnTrackTypes(system, set) {
+  return isGmc(system) && (set?.list === "fixed") && ((set.features?.stress === true) || (set.features?.trauma === true));
+}
+
+/**
+ * Whether a stored entry is a GMC's own type in a fixed Stress or Trauma set (holdsOwnTrackTypes):
+ * no definition, and a name that isn't blank.
+ * @param {object} system - the actor's system data
+ * @param {object} set - the set's definition
+ * @param {object} entry - a stored entry of that set
+ * @returns {boolean}
+ */
+export function isOwnTrackEntry(system, set, entry) {
+  return holdsOwnTrackTypes(system, set) && ((entry?.defId ?? null) === null)
+    && (typeof entry?.name === "string") && (entry.name.trim() !== "");
+}
+
+/**
+ * Whether a stored entry belongs to a type the set still defines, or is a GMC's own type (an
+ * orphaned entry is left alone).
+ */
+function visibleEntry(set, entry, system) {
+  return set.list !== "fixed" || set.traits.some(def => def.id === entry.defId) || isOwnTrackEntry(system, set, entry);
 }
 
 /** The type name an entry shows, used to pair a stress type with its trauma type (ADR-061). */
 function typeName(set, entry) {
-  const name = set.list === "fixed" ? set.traits.find(def => def.id === entry.defId)?.name : entry.name;
+  const name = set.list === "fixed" ? (set.traits.find(def => def.id === entry.defId)?.name ?? entry.name) : entry.name;
   return (name ?? "").trim().toLocaleLowerCase();
+}
+
+/**
+ * One type of a track set on a character: a definition id in a fixed set, or an entry id in an
+ * open set or among a GMC's own types (isOwnTrackEntry). Null when the set has no such type.
+ * @returns {{def: object|null, entry: object|undefined}|null}
+ */
+function findTrackType(system, set, stored, typeId) {
+  if ( set.list !== "fixed" ) {
+    const entry = stored.find(e => e.id === typeId);
+    return entry ? { def: null, entry } : null;
+  }
+  const def = set.traits.find(d => d.id === typeId);
+  if ( def ) return { def, entry: stored.find(e => e.defId === typeId) };
+  const own = stored.find(e => (e.id === typeId) && isOwnTrackEntry(system, set, e));
+  return own ? { def: null, entry: own } : null;
 }
 
 /** A single stored die, or null for an unaffected type; undefined when the rating is not a track rating. */
@@ -76,33 +121,47 @@ function trackDie(entry) {
 /** Whether any visible trauma type on the character has a die (p. 41: it "has taken trauma"). */
 function hasTrauma(config, system) {
   return trackSets(config, system, "trauma").some(set =>
-    (system.traits[set.id]?.entries ?? []).some(entry => entry.dice?.length && visibleEntry(set, entry)));
+    (system.traits[set.id]?.entries ?? []).some(entry => entry.dice?.length && visibleEntry(set, entry, system)));
 }
 
 /**
  * The trauma type paired with a stress type name (ADR-061): the first visible Trauma set with that
- * name. In a fixed set the type may have no stored entry yet.
- * @returns {{set: object, stored: object[], def: object|null, entry: object|undefined}|null}
+ * name. In a fixed set the type may have no stored entry yet. A GMC's own stress type pairs with
+ * its own trauma type of that name, which is added to its first Trauma set when it has none yet
+ * (p. 41: trauma of the same type as the stress); a PC's Trauma sets hold only the types they hold.
+ * @param {string} name - the type name, trimmed and lower case (typeName)
+ * @param {string} [displayName] - the name a new trauma entry of a GMC gets
+ * @returns {{set: object, stored: object[], def: object|null, entry: object|undefined, name?: string}|null}
  */
-function traumaOfType(config, system, name) {
-  for ( const set of trackSets(config, system, "trauma") ) {
+function traumaOfType(config, system, name, displayName = name) {
+  const sets = trackSets(config, system, "trauma");
+  for ( const set of sets ) {
     const own = system.traits[set.id]?.entries ?? [];
     if ( set.list === "fixed" ) {
       const def = set.traits.find(d => d.name.trim().toLocaleLowerCase() === name);
       if ( def ) return { set, stored: own, def, entry: own.find(e => e.defId === def.id) };
+      const entry = own.find(e => isOwnTrackEntry(system, set, e) && (typeName(set, e) === name));
+      if ( entry ) return { set, stored: own, def: null, entry };
     } else {
       const entry = own.find(e => typeName(set, e) === name);
       if ( entry ) return { set, stored: own, def: null, entry };
     }
   }
-  return null;
+  const first = isGmc(system) ? sets[0] : null;
+  if ( !first || !name ) return null;
+  return { set: first, stored: system.traits[first.id]?.entries ?? [], def: null, entry: undefined, name: displayName };
 }
 
 /** The track's entries with the found type set to a new die, marked taken out past d12. */
-function patchTrack({ stored, def, entry }, { die, pastD12 }, makeId) {
+function patchTrack({ stored, def, entry, name }, { die, pastD12 }, makeId) {
   const patch = { dice: [die], ...(pastD12 ? { takenOut: true } : {}) };
   return entry ? stored.map(e => e === entry ? { ...e, ...patch } : e)
-    : [...stored, { id: makeId(), defId: def.id, name: def.name, dice: [], ...patch }];
+    : [...stored, { id: makeId(), defId: def?.id ?? null, name: def?.name ?? name, dice: [], ...patch }];
+}
+
+/** A stress type's name as the character shows it, for the trauma entry of a GMC's own type. */
+function shownName(entry, def) {
+  return ((def?.name ?? entry?.name) ?? "").trim();
 }
 
 /**
@@ -141,7 +200,7 @@ export function traumaAfterStressOut(current) {
  */
 export function harmStatus(config, system) {
   const marked = feature => trackSets(config, system, feature).some(set =>
-    (system.traits[set.id]?.entries ?? []).some(entry => entry.takenOut && visibleEntry(set, entry)));
+    (system.traits[set.id]?.entries ?? []).some(entry => entry.takenOut && visibleEntry(set, entry, system)));
   const stress = modEnabled(config, "stress");
   return {
     stressedOut: stress && marked("stress"),
@@ -192,7 +251,7 @@ export function takeStressChanges(config, system, { setId, typeId, incoming }, m
   if ( status.outOfGame ) return fail("OUT_OF_GAME");
   if ( status.stressedOut ) {
     if ( !trauma || !hasTrauma(config, system) ) return ok({ traits: {}, outcome: { unchanged: true, stressedOut: true } });
-    const found = traumaOfType(config, system, typeName(set, entry ?? { defId: def.id }));
+    const found = traumaOfType(config, system, typeName(set, entry ?? { defId: def.id }), shownName(entry, def));
     if ( !found ) return fail("NO_MATCHING_TRAUMA");
     const before = trackDie(found.entry);
     if ( before === undefined ) return fail("INVALID_STRESS_RATING");
@@ -275,7 +334,7 @@ function threatHit(system, threat, { set, def, entry, stored }, hit, makeId) {
  */
 function withStressOutTrauma(config, system, { set, def, entry }, traits, outcome, makeId) {
   if ( !outcome.stressedOut || !modEnabled(config, "trauma") ) return ok({ traits, outcome });
-  const found = traumaOfType(config, system, typeName(set, entry ?? { defId: def.id }));
+  const found = traumaOfType(config, system, typeName(set, entry ?? { defId: def.id }), shownName(entry, def));
   if ( !found ) return fail("NO_MATCHING_TRAUMA");
   const before = trackDie(found.entry);
   if ( before === undefined ) return fail("INVALID_STRESS_RATING");
@@ -356,9 +415,13 @@ function trackTypes(config, system, feature) {
   for ( const set of trackSets(config, system, feature) ) {
     const stored = system.traits?.[set.id]?.entries ?? [];
     const extra = feature === "trauma" ? { setName: set.name } : {};
+    const own = entry => ({ typeId: entry.id, name: entry.name ?? "", die: trackDie(entry) ?? null });
     const types = set.list === "fixed"
-      ? set.traits.map(def => ({ typeId: def.id, name: def.name, die: trackDie(stored.find(e => e.defId === def.id)) ?? null }))
-      : stored.map(entry => ({ typeId: entry.id, name: entry.name ?? "", die: trackDie(entry) ?? null }));
+      ? [
+        ...set.traits.map(def => ({ typeId: def.id, name: def.name, die: trackDie(stored.find(e => e.defId === def.id)) ?? null })),
+        ...stored.filter(entry => isOwnTrackEntry(system, set, entry)).map(own)
+      ]
+      : stored.map(own);
     for ( const type of types ) out.push({ setId: set.id, ...extra, ...type });
   }
   return out;
@@ -398,16 +461,17 @@ export function stressSetOfType(config, system, typeId) {
   return null;
 }
 
-/** A stress type on the character: a definition id in a fixed set, or an entry id in an open set. */
+/**
+ * A stress type on the character: a definition id in a fixed set, or an entry id in an open set or
+ * among a GMC's own types (findTrackType).
+ */
 function stressType(config, system, setId, typeId) {
   const set = trackSets(config, system, "stress").find(s => s.id === setId);
   if ( !set ) return fail("NOT_A_STRESS_TYPE");
-  const fixed = set.list === "fixed";
-  const def = fixed ? set.traits.find(d => d.id === typeId) : null;
   const stored = system.traits[set.id]?.entries ?? [];
-  const entry = fixed ? stored.find(e => e.defId === typeId) : stored.find(e => e.id === typeId);
-  if ( (fixed && !def) || (!fixed && !entry) ) return fail("NOT_A_STRESS_TYPE");
-  return ok({ set, def, entry, stored });
+  const found = findTrackType(system, set, stored, typeId);
+  if ( !found ) return fail("NOT_A_STRESS_TYPE");
+  return ok({ set, def: found.def, entry: found.entry, stored });
 }
 
 /**
@@ -426,7 +490,7 @@ export function reinstateChanges(config, system) {
   for ( const set of trackSets(config, system, "trauma") ) {
     const stored = system.traits[set.id]?.entries ?? [];
     const entries = stored.map(entry => {
-      if ( !entry.takenOut || !visibleEntry(set, entry) ) return entry;
+      if ( !entry.takenOut || !visibleEntry(set, entry, system) ) return entry;
       const rest = { ...entry };
       delete rest.takenOut;
       return rest;
@@ -443,7 +507,7 @@ export function endStressedOutChanges(config, system) {
   for ( const set of trackSets(config, system, "stress") ) {
     const stored = system.traits[set.id]?.entries ?? [];
     const entries = stored.map(entry => {
-      if ( !entry.takenOut || !visibleEntry(set, entry) ) return entry;
+      if ( !entry.takenOut || !visibleEntry(set, entry, system) ) return entry;
       const rest = { ...entry };
       delete rest.takenOut;
       return rest;
@@ -466,7 +530,7 @@ export function restStressChanges(config, system) {
     const entries = [];
     let changed = false;
     for ( const entry of stored ) {
-      if ( !visibleEntry(set, entry) || (!entry.dice.length && !entry.takenOut) ) {
+      if ( !visibleEntry(set, entry, system) || (!entry.dice.length && !entry.takenOut) ) {
         entries.push(entry);
         continue;
       }
@@ -619,11 +683,10 @@ export function recoverTrackChanges(config, system, { track, setId, typeId, beat
   if ( !RECOVERY_TRACKS.includes(track) ) return fail("INVALID_INPUT");
   const set = trackSets(config, system, track).find(s => s.id === setId);
   if ( !set ) return fail("NOT_A_TRACK_TYPE");
-  const fixed = set.list === "fixed";
-  const def = fixed ? set.traits.find(d => d.id === typeId) : null;
   const stored = system.traits?.[set.id]?.entries ?? [];
-  const entry = fixed ? stored.find(e => e.defId === typeId) : stored.find(e => e.id === typeId);
-  if ( (fixed && !def) || (!fixed && !entry) ) return fail("NOT_A_TRACK_TYPE");
+  const found = findTrackType(system, set, stored, typeId);
+  if ( !found ) return fail("NOT_A_TRACK_TYPE");
+  const { def, entry } = found;
   if ( !entry ) return fail("NO_HARM_TO_RECOVER");
   const status = harmStatus(config, system);
   if ( status.outOfGame ) return fail("OUT_OF_GAME");

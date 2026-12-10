@@ -311,6 +311,10 @@
       <button type="button" class="cp-add-trait" data-action="addTrait">
         <i class="fa-solid fa-plus" inert></i><span>{{ localize "CORTEX.Sheet.AddTrait" }}</span>
       </button>
+      {{else if this.ownTypes}}
+      <button type="button" class="cp-add-trait cp-add-own-type" data-action="addTrait">
+        <i class="fa-solid fa-plus" inert></i><span>{{ localize "CORTEX.Sheet.Stress.AddOwnType" }}</span>
+      </button>
       {{/if}}{{/if}}
     </fieldset>
     {{/each}}

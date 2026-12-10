@@ -402,6 +402,7 @@
       "Stress": {
         "Take": "Take stress",
         "TakeType": "Take {type} stress",
+        "AddOwnType": "Add a type for this GMC only",
         "EffectDie": "Effect die",
         "Apply": "Apply stress",
         "AlreadyOut": "This character is already stressed out, so the stress changes nothing.",
