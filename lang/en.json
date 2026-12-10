@@ -23,6 +23,7 @@
       "OverflowLeftover": "Use d{size}",
       "OverflowNewDie": "New d{size}",
       "Reroll": "Reroll",
+      "Rerolled": "Rerolled: {dice}",
       "RerollMarked": "Reroll Marked",
       "CancelReroll": "Cancel",
       "Role": {
@@ -418,6 +419,7 @@
         "StressedOut": "Stressed out: this character takes no further part in the scene.",
         "ExtraTakenOut": "Taken out: stress larger than this extra's die took it out of the scene.",
         "OutOfGame": "Out of the game: this character's trauma went past d12.",
+        "OutOfGameShort": "out of the game",
         "NowStressedOut": "{name} is stressed out of the scene.",
         "NowOutOfGame": "{name}'s trauma went past d12: out of the game.",
         "ToTrauma": "{name} is stressed out, so the stress went to trauma: now d{die}.",
@@ -796,6 +798,7 @@
       "RecordGain": "Record 1 PP gained (SFX)",
       "RecordSpend": "Record 1 PP spent (SFX)",
       "StartSession": "Start session",
+      "StartSessionConfirm": "Start a new session? Plot points are handed out again, so do this once per session.",
       "AdditiveSessionHint": "Adds 1 PP per assigned player to their PC and 1 per player ({playerCount}) to the bank.",
       "StartSessionHint": "Raises each assigned PC below 1 PP to 1 and adds 1 PP per player ({playerCount}) to the bank.",
       "NoPcs": "No player characters yet.",
@@ -826,7 +829,7 @@
         "SIGNATURE_ASSET_RECOVER": "Signature asset recovered",
         "RELATIONSHIP_CREATE": "Relationship for the session",
         "ROLL": "Roll settled",
-        "D4_STRESS": "d4 stress"
+        "D4_STRESS": "Own d4 stress or trauma"
       },
       "Errors": {
         "INVALID_PP_AMOUNT": "Plot points change by whole numbers only.",
@@ -936,6 +939,7 @@
         "asset": "Asset",
         "complication": "Complication",
         "stress": "Stress",
+        "trauma": "Trauma",
         "doom": "Doom die"
       },
       "Origins": {
@@ -1057,6 +1061,8 @@
         "Apply": "Apply complications",
         "Give": "Give it",
         "Hint": "Each one is a new complication unless you step up one the character has that is at least as large.",
+        "TitleStress": "Apply complications or stress",
+        "HintStress": "Give each one as stress of the character's type, as a new complication, or as a step up of a complication the character has that is at least as large.",
         "StressType": "Stress type",
         "Applied": "Consequences from this card were given.",
         "Stress": "Stress: {name} (now {die})"
@@ -1091,6 +1097,7 @@
         "OutOfAction": "Out of action",
         "StepsDown": "Steps down (damage)",
         "OutOfActionBadge": "Out of action",
+        "OutOfActionNote": "Out of action until it is recovered.",
         "DamagedBadge": "Damaged",
         "Before": "was {before}",
         "Boost": "+{steps} this scene",

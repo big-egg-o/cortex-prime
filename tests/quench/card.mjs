@@ -218,7 +218,8 @@ export function registerCardBatch(quench) {
           const stub = {
             type: "poolRoll",
             system: { rolled, selection: emptySelection(), resolution: null, state: "rolled" },
-            canUserModify: () => false
+            canUserModify: () => false,
+            getFlag: () => undefined
           };
 
           const html = foundry.utils.parseHTML(await renderPoolRollCard(stub));

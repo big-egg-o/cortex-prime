@@ -14,6 +14,11 @@ import { holdOf } from "../contest/roll-card.mjs";
 import { nextSfxLines } from "../plot-points/roll-pp.mjs";
 import { rerollDice } from "./roll-pool.mjs";
 
+const SYSTEM_ID = "cortex-prime";
+
+/** Message flag: the card's rerolls, each a list of {size, from, to}, oldest first. */
+export const REROLLS_FLAG = "rerolls";
+
 /**
  * @typedef {Object} CardChange
  * @property {'cycle-die'|'two-highest'|'increment-extra-results'|
@@ -234,9 +239,14 @@ async function rerollChange(message, change) {
   }
 
   const rolled = applyRerolls(system.rolled, results);
+  // The card notes each reroll, die by die, so the table can see it happened (playtest PT-5.8).
+  const before = new Map(system.rolled.map(d => [d.id, d]));
+  const entry = Object.entries(results).map(([id, result]) => ({ size: before.get(id).size, from: before.get(id).result, to: result }));
+  const log = message.getFlag(SYSTEM_ID, REROLLS_FLAG) ?? [];
   const updateData = {
     "system.rolled": rolled,
-    "system.selection": { ...system.selection, ...suggestSelection(rolled, system.selection) }
+    "system.selection": { ...system.selection, ...suggestSelection(rolled, system.selection) },
+    [`flags.${SYSTEM_ID}.${REROLLS_FLAG}`]: [...log, entry]
   };
   if ( roll ) updateData.rolls = [...message.rolls, roll];
   await message.update(updateData);

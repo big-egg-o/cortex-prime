@@ -246,11 +246,18 @@ function poolSummary(pool, speaker) {
   const report = currentPoolReport(pool);
   if ( !report || (report.traitCount === 0) ) return null;
   const unpricedOnly = (report.unpricedTraits.length > 0) && (report.ppCost === 0);
+  const pp = poolPp(pool, report, speaker);
+  // The bank has no price for an extra trait (RQ-043): its preview warns instead, so a GMC's pool
+  // shows no trait cost.
+  const bank = pp.payer?.kind === "bank";
+  // A free pool whose plot point preview has lines (a push, d4 stress, Hinder) shows only the
+  // preview's net change, not "Cost: 0 PP" next to it.
+  const freeWithLines = (report.ppCost === 0) && (pp.poolLines.length > 0);
   return {
-    cost: unpricedOnly ? null : game.i18n.format("CORTEX.Builder.Cost", { cost: report.ppCost }),
+    cost: (unpricedOnly || bank || freeWithLines) ? null : game.i18n.format("CORTEX.Builder.Cost", { cost: report.ppCost }),
     hinderGain: report.ppGained ? game.i18n.format("CORTEX.Builder.HinderGain", { pp: report.ppGained }) : null,
     nonstandard: prepareNonstandard({ pool, warnings: report.warnings, unpricedTraits: report.unpricedTraits }),
-    pp: poolPpPreview(poolPp(pool, report, speaker))
+    pp: poolPpPreview(pp)
   };
 }
 
@@ -422,7 +429,7 @@ function traitSection(pool, rollerKey, target = null) {
     }
     groups.get(choice.group).traits.push({
       traitId: choice.traitId, name: choice.name, size: choice.size, inPool: inPool.has(choice.traitId),
-      kind: game.i18n.localize(`CORTEX.Assets.Kinds.${choice.kind}`),
+      kind: game.i18n.localize(`CORTEX.Assets.Kinds.${choice.trauma ? "trauma" : choice.kind}`),
       gain: choice.d4Gain ? "+1 PP" : null,
       warnings: choice.warnings.map(code => game.i18n.localize(`CORTEX.Builder.TraitWarnings.${code}`))
     });

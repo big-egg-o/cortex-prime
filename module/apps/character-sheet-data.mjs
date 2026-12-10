@@ -85,6 +85,7 @@ export const FREE_NAME_INPUTS = "freeNames";
  * @property {boolean} noDice - the set has no dice (rule 3)
  * @property {string[]} hints - ratingGuidance's codes (rule 9, ADR-037 point 5)
  * @property {boolean} shutDown - the trait or its whole set is flagged shut down (rule 15)
+ * @property {boolean} outOfAction - a signature asset lost out of action (ADR-058)
  * @property {boolean} ownShutDown - the trait itself is flagged shut down, whatever the flag holds
  * @property {"manual"|"statementChallenged"|null} shutDownReason - the reason of the trait's own
  *   shut-down, null when the trait itself isn't shut down or its flag has no readable reason
@@ -340,6 +341,8 @@ function traitRow(set, def, entry, setShutDown) {
     statementInput: ((set.features?.statements === true) && (typeof entry?.id === "string"))
       ? `${STATEMENT_INPUTS}.${set.id}.${entry.id}` : null,
     challenged: entry?.challenged === true,
+    // A signature asset lost out of action (ADR-058) is marked in play too (playtest PT-8.9).
+    outOfAction: entry?.lost?.outOfAction === true,
     ...traitDetails(set, entry),
     newSlot: ((entry === null) && (set.list === "fixed") && (set.hasDice === true) && (typeof def?.id === "string"))
       ? { inputName: `${NEW_RATING_INPUTS}.${set.id}.${def.id}.0`,

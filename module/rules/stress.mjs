@@ -587,7 +587,8 @@ export const STRESS_KIND = "stress";
  * @param {string|null} rollerKey
  * @returns {{group: "own"|"stress", traitId: string, name: string, kind: "stress", size: number,
  *   source: {kind: "stress", actorId: string, traitId: string, label: string}, warnings: string[],
- *   d4Gain: boolean}[]} in holder order, the roller's own first
+ *   d4Gain: boolean, trauma: boolean}[]} in holder order, the roller's own first; `trauma` marks the
+ *   roller's own d4 trauma, which rolls like d4 stress but is named as trauma
  */
 export function stressPoolChoices(config, holders, rollerKey) {
   if ( !Array.isArray(holders) ) return [];
@@ -598,12 +599,13 @@ export function stressPoolChoices(config, holders, rollerKey) {
     const mine = (rollerKey !== null) && (actorKey === rollerKey);
     // d4 trauma works like d4 stress (RQ-061 A): only ever in its holder's own pool.
     const own4Trauma = mine ? traumaTypes(config, system).filter(type => type.die === 4) : [];
-    for ( const type of [...stressTypes(config, system), ...own4Trauma] ) {
+    const tracks = [...stressTypes(config, system).map(type => [type, false]), ...own4Trauma.map(type => [type, true])];
+    for ( const [type, trauma] of tracks ) {
       if ( !type.die || (mine !== (type.die === 4)) ) continue;
       const label = type.setName ? `${name}: ${type.setName}: ${type.name}` : `${name}: ${type.name}`;
       (mine ? own : others).push({
         group: mine ? "own" : "stress", traitId: `${actorKey}#${type.typeId}`, name: label, kind: STRESS_KIND, size: type.die,
-        source: { kind: STRESS_KIND, actorId: actorKey, traitId: type.typeId, label }, warnings: [], d4Gain: mine
+        source: { kind: STRESS_KIND, actorId: actorKey, traitId: type.typeId, label }, warnings: [], d4Gain: mine, trauma
       });
     }
   }

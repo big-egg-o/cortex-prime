@@ -19,6 +19,7 @@
         {{#if preview}}data-tooltip="CORTEX.Chat.NotConfirmed"{{/if}}>{{ headline }}</h4>
     </div>
   </div>
+  {{#each rerolls}}<p class="hint cp-reroll-note"><i class="fa-solid fa-dice" inert></i> {{ this }}</p>{{/each}}
 
   {{!-- What the pool warned of when it was rolled (ADR-029, RQ-030): shown, with no control to approve or charge. --}}
   {{#if nonstandard}}

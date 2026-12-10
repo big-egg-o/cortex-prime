@@ -240,7 +240,9 @@ export async function openConsequenceDialog(message) {
         <div class="form-fields"><input type="text" name="name.${esc(o.key)}"></div></div>`}
     </fieldset>`;
   }).join("");
-  const content = `<p class="hint">${i18n.localize("CORTEX.Assets.Consequence.Hint")}</p>${rows}`;
+  // With stress on offer, the hint says so instead of speaking only of complications (Keystone run 2).
+  const hint = i18n.localize(stressOptions.length ? "CORTEX.Assets.Consequence.HintStress" : "CORTEX.Assets.Consequence.Hint");
+  const content = `<p class="hint">${hint}</p>${rows}`;
   // The dialog stays open until every new complication it gives has a name and harm goes to stress.
   const complete = data => {
     for ( const o of open ) {
@@ -252,7 +254,8 @@ export async function openConsequenceDialog(message) {
     return true;
   };
   const data = await checkedInput({
-    window: { title: "CORTEX.Assets.Consequence.Title" }, content, check: complete,
+    window: { title: stressOptions.length ? "CORTEX.Assets.Consequence.TitleStress" : "CORTEX.Assets.Consequence.Title" },
+    content, check: complete,
     ok: { label: "CORTEX.Assets.Consequence.Apply", icon: "fa-solid fa-triangle-exclamation" }
   });
   if ( !data ) return false;

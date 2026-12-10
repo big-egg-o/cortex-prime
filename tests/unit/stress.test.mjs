@@ -364,9 +364,9 @@ describe("stressPoolChoices (Stress, MOD, p. 39; RQ-059 A)", () => {
     ];
     expect(stressPoolChoices(config, holders, "R")).toEqual([
       { group: "own", traitId: `R#${typeId}`, name: "Rex: Fatigue", kind: "stress", size: 4,
-        source: { kind: "stress", actorId: "R", traitId: typeId, label: "Rex: Fatigue" }, warnings: [], d4Gain: true },
+        source: { kind: "stress", actorId: "R", traitId: typeId, label: "Rex: Fatigue" }, warnings: [], d4Gain: true, trauma: false },
       { group: "stress", traitId: `A#${typeId}`, name: "Ada: Fatigue", kind: "stress", size: 8,
-        source: { kind: "stress", actorId: "A", traitId: typeId, label: "Ada: Fatigue" }, warnings: [], d4Gain: false }
+        source: { kind: "stress", actorId: "A", traitId: typeId, label: "Ada: Fatigue" }, warnings: [], d4Gain: false, trauma: false }
     ]);
     expect(stressPoolChoices(config, [{ actorKey: "A", name: "Ada", system: at(8) }], "A")).toEqual([]);
     config.mods.stress.enabled = false;
@@ -456,7 +456,7 @@ describe("Recovery tests on stress and trauma (MOD, Handbook pp. 40–41; RQ-061
     expect(traumaTypes(h.config, holders[0].system)).toEqual([{ setId: h.trauma.id, setName: h.trauma.name, typeId: traumaId, name: "Fatigue", die: 4 }]);
     expect(stressPoolChoices(h.config, holders, "R")).toEqual([
       { group: "own", traitId: `R#${traumaId}`, name: `Rex: ${h.trauma.name}: Fatigue`, kind: "stress", size: 4,
-        source: { kind: "stress", actorId: "R", traitId: traumaId, label: `Rex: ${h.trauma.name}: Fatigue` }, warnings: [], d4Gain: true }
+        source: { kind: "stress", actorId: "R", traitId: traumaId, label: `Rex: ${h.trauma.name}: Fatigue` }, warnings: [], d4Gain: true, trauma: true }
     ]);
     expect(stressPoolChoices(h.config, [{ actorKey: "R", name: "Rex", system: with2(h, null, 8) }], "R")).toEqual([]);
     h.config.mods.trauma.enabled = false;
