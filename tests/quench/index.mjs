@@ -7,6 +7,7 @@
  * @module tests/quench
  */
 
+import { registerActionOrderBatch } from "./action-order.mjs";
 import { registerBuilderBatch } from "./builder.mjs";
 import { registerCardBatch } from "./card.mjs";
 import { registerCharacterMigrationBatch } from "./character-migration.mjs";
@@ -61,6 +62,7 @@ export function registerQuenchBatches(quench) {
   registerGameConfigBatch(quench);
   registerPlotPointsBatch(quench);
   registerTraitStoreBatch(quench);
+  registerActionOrderBatch(quench);
   registerRetireCharacterBatch(quench);
   registerTakenOutBatch(quench);
 

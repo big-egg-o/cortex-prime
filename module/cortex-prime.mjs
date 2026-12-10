@@ -24,6 +24,8 @@ import {
 } from "./contest/contest-card.mjs";
 import { startContestContextOption } from "./contest/start-dialog.mjs";
 import GameConfigApp from "./apps/game-config-app.mjs";
+import { CortexCombat } from "./combat/action-order.mjs";
+import CortexCombatTracker from "./combat/combat-tracker.mjs";
 import CharacterSheet from "./apps/character-sheet.mjs";
 import CortexActor, { retireClassicCharacters } from "./documents/actor.mjs";
 import { registerTakenOutMarks } from "./combat/taken-out.mjs";
@@ -35,6 +37,9 @@ Hooks.once("init", () => {
   console.log(`${SYSTEM_ID} | Initializing`);
 
   CONFIG.Actor.documentClass = CortexActor;
+  // Action Order (p. 98; RQ-078): no initiative roll; the tracker hands the turn on.
+  CONFIG.Combat.documentClass = CortexCombat;
+  CONFIG.ui.combat = CortexCombatTracker;
   // Retired: still registered so stored characters load and can be converted on ready.
   CONFIG.Actor.dataModels.character = CharacterData;
   CONFIG.Actor.dataModels.pc = PlayerCharacterData;

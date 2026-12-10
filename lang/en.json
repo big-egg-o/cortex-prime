@@ -1099,6 +1099,23 @@
     "Retire": {
       "Converted": "Classic characters converted into PCs or GMCs: {count}.",
       "Failed": "Classic characters that could not be converted: {count}. See the console."
+    },
+    "Combat": {
+      "NoInitiative": "Cortex Prime uses Action Order: there is no initiative to roll. The GM picks who goes first in the combat tracker.",
+      "GoesFirst": "{name} goes first",
+      "ActsNext": "{name} acts next",
+      "OpensRound": "{name} opens round {round}",
+      "Acted": "Acted this round",
+      "Hidden": "A hidden combatant",
+      "GmPicksFirst": "The GM picks who goes first.",
+      "PicksNext": "{name} picks who acts next.",
+      "PicksOpener": "Everyone has acted. {name} picks who opens round {round}.",
+      "NoneLeft": "No one is left to act.",
+      "Errors": {
+        "NOT_YOUR_PICK": "Only the GM, or the owner of the combatant whose turn it is, picks who acts next.",
+        "NOT_STARTED": "Begin the combat first.",
+        "NOT_A_CHOICE": "That combatant can't act next: it has acted this round or is out of the fight."
+      }
     }
   },
   "TYPES": {
