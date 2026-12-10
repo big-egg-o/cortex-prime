@@ -387,7 +387,7 @@ function trackEntries(actorKey, system, traits) {
     const stored = system.traits?.[setId]?.entries ?? [];
     for ( const entry of list ) {
       const before = stored.find(e => e.id === entry.id);
-      if ( before && foundry.utils.objectsEqual(before, entry) ) continue;
+      if ( before && foundry.utils.equals(before, entry) ) continue;
       entries.push({ actorKey, setId, entryId: entry.id, entry });
     }
   }
@@ -425,7 +425,7 @@ function stressFromConsequence(hits) {
     if ( now.freeTraits !== before.freeTraits ) {
       for ( const entry of now.freeTraits ) {
         const was = before.freeTraits.find(e => e.id === entry.id);
-        if ( !was || !foundry.utils.objectsEqual(was, entry) ) entries.push({ actorKey, setId: null, entryId: entry.id, entry });
+        if ( !was || !foundry.utils.equals(was, entry) ) entries.push({ actorKey, setId: null, entryId: entry.id, entry });
       }
     }
     out.find(hit => hit.actorKey === actorKey).entries = entries;
