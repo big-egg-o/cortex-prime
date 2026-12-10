@@ -173,6 +173,10 @@
           <button type="button" class="cp-recover-track" data-action="recoverTrack" data-track="{{ ../recoverTrack }}"
             data-tooltip="{{localize "CORTEX.Sheet.Recovery.RecoverType" type=this.label}}"
             aria-label="{{localize "CORTEX.Sheet.Recovery.RecoverType" type=this.label}}">{{localize "CORTEX.Sheet.Recovery.Recover"}}</button>
+          <button type="button" class="cp-start-recovery" data-action="startRecoveryTest" data-track="{{ ../recoverTrack }}"
+            data-size="{{ lookup this.dice 0 }}" data-type-name="{{ this.label }}"
+            data-tooltip="{{localize "CORTEX.Sheet.Recovery.TestType" type=this.label}}"
+            aria-label="{{localize "CORTEX.Sheet.Recovery.TestType" type=this.label}}">{{localize "CORTEX.Sheet.Recovery.Test"}}</button>
           {{/if}}
           {{#if ../canTakeStress}}
           <button type="button" class="cp-take-stress" data-action="takeStress"

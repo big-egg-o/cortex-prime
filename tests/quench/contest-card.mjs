@@ -10,7 +10,11 @@
 
 import { BANK_SETTING } from "../../module/plot-points/accounts.mjs";
 import { deleteLedgerFor } from "./plot-points.mjs";
-import { prepareContestCardContext, refreshContestCards, sendCardAction } from "../../module/contest/contest-card.mjs";
+import { applyRecovery, prepareContestCardContext, refreshContestCards, sendCardAction } from "../../module/contest/contest-card.mjs";
+import { getGameConfig, setGameConfig } from "../../module/config/settings.mjs";
+import { addHarmTrack } from "../../module/config/game-config-draft.mjs";
+import { defaultGameConfig } from "../../module/rules/game-config.mjs";
+import { recoveryPoolDice } from "../../module/rules/recovery.mjs";
 import { handleContestQuery } from "../../module/contest/relay.mjs";
 import { CONTEST_FLAG, sendRollCard } from "../../module/contest/roll-card.mjs";
 import { typedRollPayload } from "../../module/contest/total-dialog.mjs";
@@ -86,8 +90,8 @@ export function registerContestCardBatch(quench) {
        * leaving its choice open.
        * @returns {Promise<ChatMessage>}
        */
-      async function rollCard({ sizes, results, totalAt, effectAt, author, flag, overflow = false }) {
-        const pool = buildPool(sizes.map((size, i) => ({ size, source: { kind: "trait", label: `Die ${i + 1}` } })));
+      async function rollCard({ sizes, results, totalAt, effectAt, author, flag, overflow = false, sources = [] }) {
+        const pool = buildPool(sizes.map((size, i) => ({ size, source: sources[i] ?? { kind: "trait", label: `Die ${i + 1}` } })));
         const rolled = applyResults(pool, results);
         const selection = {
           totalIds: totalAt.map(i => rolled[i].id), effectDieIds: effectAt.map(i => rolled[i].id),
@@ -178,6 +182,55 @@ export function registerContestCardBatch(quench) {
 
       /** An effect die as the card lists it. */
       const die = (id, size, overflowOpen = false) => ({ id, size, overflowOpen });
+
+      describe("a recovery test (#105; Stress, MOD, p. 40, with the procedure of pp. 37–38)", () => {
+        it("offers the GM Apply recovery on a test from a recovery roll, fills Recover with its result and applies it once", async function() {
+          needPlayers(this);
+          const saved = getGameConfig();
+          const config = addHarmTrack(defaultGameConfig(), "stress", "Fatigue", () => foundry.utils.randomID());
+          const set = config.traitSets.at(-1);
+          const typeId = set.traits[0].id;
+          assert.isTrue((await setGameConfig(config)).ok);
+          const pc = await Actor.implementation.create({
+            name: "Rex (recovery)", type: "pc",
+            system: { traits: { [set.id]: { entries: [{ id: foundry.utils.randomID(), defId: typeId, name: "Fatigue", dice: [8] }] } } }
+          });
+          const dialog = foundry.applications.api.DialogV2;
+          const original = dialog.input;
+          let shown = null;
+          try {
+            const target = { track: "stress", actorKey: pc.uuid, setId: set.id, typeId };
+            const dice = unwrap(recoveryPoolDice(target, 8, { base: "Recovery difficulty", die: "Rex: Fatigue" }), "recoveryPoolDice");
+            // d8:5, d8:4 make 9; the stress d8:2 is the effect die.
+            const card = await rollCard({ sizes: [8, 8, 8], results: [5, 4, 2], totalAt: [0, 1], effectAt: [2], sources: dice.map(d => d.source) });
+            const message = await startTest({ card });
+            assert.isFalse(prepareContestCardContext(message, game.user).recovery.canApply, "not before the roll");
+            assert.isNull(prepareContestCardContext(message, p1).recovery, "the GM's control only");
+            await typed(p1, message, 12, [10]);
+            const context = prepareContestCardContext(message, game.user);
+            assert.deepEqual(context.recovery, { label: "Rex: Fatigue", applied: false, canApply: true });
+
+            dialog.input = async ({ content }) => {
+              const form = document.createElement("div");
+              form.innerHTML = content;
+              shown = {
+                beaten: form.querySelector('[name="beaten"]').value, effect: form.querySelector('[name="effect"]').value,
+                hitches: form.querySelector('[name="hitches"]').value
+              };
+              return shown;
+            };
+            assert.isTrue(await applyRecovery(message));
+            assert.deepEqual(shown, { beaten: "true", effect: "10", hitches: "0" });
+            assert.deepEqual(pc.system.toObject().traits[set.id].entries[0].dice, [], "a larger effect die removes the stress");
+            assert.deepEqual(prepareContestCardContext(message, game.user).recovery, { label: "Rex: Fatigue", applied: true, canApply: false });
+            assert.isFalse(await applyRecovery(message), "applied once");
+          } finally {
+            dialog.input = original;
+            await pc.delete();
+            await setGameConfig(saved);
+          }
+        });
+      });
 
       describe("a test's card", () => {
         it("TC-03 a test from a roll card shows the difficulty, its level, where it came from and the opposition's effect dice", async function() {

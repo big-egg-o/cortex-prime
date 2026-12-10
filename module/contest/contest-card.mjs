@@ -18,6 +18,9 @@
  */
 
 import { openPoolBuilderFor } from "../apps/pool-builder.mjs";
+import { recoverComplication, recoverTrack } from "../apps/recovery.mjs";
+import { actorFromKey } from "../assets/trait-store.mjs";
+import { recoveryTargetOf, recoveryTestFacts } from "../rules/recovery.mjs";
 import {
   OVERFLOW_PENDING, contestConsequence, expectedRoll, liveOverflowIds, offeredActions, offeredEndChoices, testResult
 } from "../rules/index.mjs";
@@ -295,8 +298,73 @@ export function prepareContestCardContext(message, user = game.user) {
     result: tested?.ok ? { effects: tested.value.effects, takeOut: tested.value.takeOut } : null,
     closedEarly,
     pp: closedEarly ? null : prepareContestPp(message, loaded, key => sideLabel(sides, key), user),
-    traits: closedEarly ? null : cardTraitContext(message, user)
+    traits: closedEarly ? null : cardTraitContext(message, user),
+    recovery: (isTest && !closedEarly) ? recoveryContext(message, system, tested, user) : null
   };
+}
+
+/** The flag that records a recovery test's result as applied, so it is applied once. */
+const RECOVERY_APPLIED_FLAG = "recoveryApplied";
+
+/**
+ * What a test's difficulty roll recovers (#105): the target of the recovery die in its pool
+ * (recoveryTargetOf), with the label the die shows. Null for a test not started from such a roll.
+ * @param {object} system - the contest message's system data
+ * @returns {{target: import("../rules/recovery.mjs").RecoveryTarget, label: string}|null}
+ */
+function recoveryOf(system) {
+  const card = game.messages.get(system.flow?.difficultyMessageRef ?? "");
+  if ( card?.type !== "poolRoll" ) return null;
+  const dice = card.system.rolled?.length ? card.system.rolled : card.system.pool;
+  const target = recoveryTargetOf(dice);
+  if ( !target ) return null;
+  const die = dice.find(d => d.source?.kind === "recovery");
+  return { target, label: die?.source?.label ?? "" };
+}
+
+/**
+ * The card's recovery section, for a GM only: Apply recovery once the test has its result, or
+ * that it was applied.
+ * @returns {{label: string, canApply: boolean, applied: boolean}|null}
+ */
+function recoveryContext(message, system, tested, user) {
+  if ( user.isGM !== true ) return null;
+  const found = recoveryOf(system);
+  if ( !found ) return null;
+  const applied = message.getFlag("cortex-prime", RECOVERY_APPLIED_FLAG) === true;
+  return { label: found.label, applied, canApply: !applied && (tested?.ok === true) };
+}
+
+/**
+ * Applies a recovery test's result to what it recovers (#105): Recover's dialog opens with the
+ * test's result (beaten, the largest effect die, the roller's hitches) for the GM to confirm, and
+ * the same outcome is written as Recover writes it. The card then records it as applied.
+ * @param {ChatMessage} message - a test message
+ * @returns {Promise<boolean>} whether it was applied
+ */
+export async function applyRecovery(message) {
+  const loaded = contestRecordOf(message);
+  if ( !game.user.isGM || !loaded || (loaded.record.type !== "test") ) return false;
+  if ( message.getFlag("cortex-prime", RECOVERY_APPLIED_FLAG) === true ) return false;
+  const found = recoveryOf(loaded.system);
+  const result = testResult(loaded.record.state);
+  if ( !found || !result.ok ) return false;
+  const rollMessage = game.messages.get(loaded.record.state.roll?.messageRef ?? "");
+  const facts = recoveryTestFacts(result.value, rollMessage?.type === "poolRoll" ? rollMessage.system.rolled : null);
+  const { target } = found;
+  let done;
+  if ( target.track === "complication" ) done = await recoverComplication(target.traitId, facts);
+  else {
+    const actor = actorFromKey(target.actorKey);
+    if ( !actor ) {
+      ui.notifications.warn(game.i18n.localize("CORTEX.Contest.Card.Recovery.ActorGone"));
+      return false;
+    }
+    done = await recoverTrack(actor, { track: target.track, setId: target.setId, typeId: target.typeId }, facts);
+  }
+  if ( !done ) return false;
+  await message.setFlag("cortex-prime", RECOVERY_APPLIED_FLAG, true);
+  return true;
 }
 
 /**
@@ -387,6 +455,7 @@ async function onCardClick(message, target) {
     case "consequence-apply": return openConsequenceDialog(message);
     case "effect-asset": return openEffectAssetDialog(message);
     case "act-through": return actThrough(message, side);
+    case "apply-recovery": return applyRecovery(message);
     case "use-against-loser": {
       const boxes = target.closest(".cp-end-pick")?.querySelectorAll("input[type=checkbox]:checked") ?? [];
       return sendCardAction(message, action, { effectIds: Array.from(boxes, box => box.dataset.effectId) });

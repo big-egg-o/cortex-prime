@@ -283,6 +283,21 @@
   </div>
   {{/if}}
 
+  {{!-- A recovery test (#105): the GM applies its result to what the difficulty roll recovers. --}}
+  {{#if recovery}}
+  <div class="cp-controls cp-contest-recovery">
+    {{#if recovery.canApply}}
+    <button type="button" data-action="apply-recovery">
+      <i class="fa-solid fa-heart-pulse" inert></i><span>{{ localize "CORTEX.Contest.Card.Recovery.Apply" name=recovery.label }}</span>
+    </button>
+    {{else if recovery.applied}}
+    <p class="hint cp-recovery-applied">{{ localize "CORTEX.Contest.Card.Recovery.Applied" name=recovery.label }}</p>
+    {{else}}
+    <p class="hint">{{ localize "CORTEX.Contest.Card.Recovery.Pending" name=recovery.label }}</p>
+    {{/if}}
+  </div>
+  {{/if}}
+
   <div class="cp-controls">
     {{#if button}}
     <button type="button" data-action="roll-for-contest" data-side="{{ button.side }}" data-roll-index="{{ button.rollIndex }}">

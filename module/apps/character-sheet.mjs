@@ -60,7 +60,7 @@ import { actorLayout, addGmcBlock, blocksFromCharacter, DEFAULT_MOB_SET, GMC_BLO
 import { modEnabled } from "../rules/mods.mjs";
 import { changeHighlights, highlightGroups } from "../rules/highlights.mjs";
 import { roleGuidance } from "../rules/roles.mjs";
-import { endStressedOutChanges, harmStatus, recoverTrackChanges, reinstateChanges, restStressChanges, takeStressChanges } from "../rules/stress.mjs";
+import { endStressedOutChanges, harmStatus, reinstateChanges, restStressChanges, takeStressChanges } from "../rules/stress.mjs";
 import { specialtyMode } from "../rules/specialties.mjs";
 import { checkCharacterUpdate } from "../rules/traits.mjs";
 import { DIE_SIZES } from "../rules/types.mjs";
@@ -71,7 +71,10 @@ import {
   removeTraitEntry, removeTraitSfx, resolveTraitChallenge, setShutDownChange, setTraitShutDown, sheetTraitChanges,
   sfxFromInputs, sfxRows, storesNoTraits
 } from "./character-sheet-data.mjs";
-import { addTraitToPool, openPoolBuilder, pushStressToPool, removePoolDie, rollSheetPool, sheetPoolContext } from "./pool-builder.mjs";
+import {
+  addTraitToPool, openPoolBuilder, pushStressToPool, removePoolDie, rollSheetPool, sheetPoolContext, startRecoveryTest
+} from "./pool-builder.mjs";
+import { recoverTrack } from "./recovery.mjs";
 import ActorTraitsApp from "./actor-traits-app.mjs";
 import { notifyStressOutcome } from "./stress-notices.mjs";
 
@@ -104,6 +107,7 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
       takeStress: CharacterSheet.#onTakeStress,
       pushStress: CharacterSheet.#onPushStress,
       recoverTrack: CharacterSheet.#onRecoverTrack,
+      startRecoveryTest: CharacterSheet.#onStartRecoveryTest,
       endStressedOut: CharacterSheet.#onEndStressedOut,
       reinstatePc: CharacterSheet.#onReinstatePc,
       saveHighlights: CharacterSheet.#onHighlights,
@@ -662,7 +666,8 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
 
   /**
    * The GM records a recovery test on one stress or trauma type (Handbook pp. 40–41; RQ-062 A):
-   * whether the test beat the difficulty, the effect die for stress, and the hitches rolled.
+   * whether the test beat the difficulty, the effect die for stress, and the hitches rolled
+   * (recoverTrack, shared with the test card's Apply recovery).
    */
   static async #onRecoverTrack(_event, target) {
     if ( !game.user.isGM || !this.isEditable || !CharacterSheet.#takesStress(this.actor) || target.disabled ) return;
@@ -672,38 +677,26 @@ export default class CharacterSheet extends HandlebarsApplicationMixin(ActorShee
     if ( !setId || !typeId || !["stress", "trauma"].includes(track) ) return;
     target.disabled = true;
     try {
-      const i18n = game.i18n;
-      const label = key => i18n.localize(`CORTEX.Sheet.Recovery.${key}`);
-      const effects = DIE_SIZES.map(size => `<option value="${size}"${size === 6 ? " selected" : ""}>d${size}</option>`);
-      const effectField = track === "stress" ? `<div class="form-group"><label>${label("EffectDie")}</label>
-          <select name="effect">${effects.join("")}</select><p class="hint">${label("EffectHint")}</p></div>` : "";
-      const chosen = await foundry.applications.api.DialogV2.input({
-        window: { title: `CORTEX.Sheet.Recovery.Title${track === "stress" ? "Stress" : "Trauma"}` },
-        content: `<p class="hint">${label(track === "stress" ? "StressHint" : "TraumaHint")}</p>
-          <div class="form-group"><label>${label("Result")}</label><select name="beaten">
-            <option value="true">${label("Beaten")}</option><option value="false">${label("Failed")}</option></select></div>
-          ${effectField}
-          <div class="form-group"><label>${label("Hitches")}</label>
-            <input type="number" name="hitches" value="0" min="0" step="1"></div>`,
-        ok: { label: "CORTEX.Sheet.Recovery.Apply" }
-      });
-      if ( !chosen ) return;
-      const change = recoverTrackChanges(getGameConfig(), this.actor.system.toObject(), {
-        track, setId, typeId, beaten: chosen.beaten === "true" || chosen.beaten === true,
-        effect: track === "stress" ? Number(chosen.effect) : null, hitches: Number(chosen.hitches ?? 0)
-      }, () => foundry.utils.randomID());
-      if ( !change.ok ) return this.#refuse(change.code);
-      const { traits, outcome } = change.value;
-      if ( !await this.#writeSystem({ traits }) ) return;
-      const name = this.actor.name;
-      if ( outcome.outOfGame ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowOutOfGame", { name }));
-      else if ( outcome.stressedOut ) ui.notifications.warn(i18n.format("CORTEX.Sheet.Stress.NowStressedOut", { name }));
-      else ui.notifications.info(i18n.format(outcome.die === null ? "CORTEX.Sheet.Recovery.Gone" : "CORTEX.Sheet.Recovery.Now",
-        { name, die: outcome.die }));
-      if ( outcome.gmOption ) ui.notifications.info(i18n.localize(`CORTEX.Sheet.Recovery.GmOption${track === "stress" ? "Stress" : "Trauma"}`));
+      if ( !await recoverTrack(this.actor, { track, setId, typeId }) ) this.render();
     } finally {
       target.disabled = false;
     }
+  }
+
+  /**
+   * The GM starts a recovery test on one stress or trauma type (#105): the pool builder gets d8 d8
+   * and that die as the difficulty, and the test card started from that roll can apply its result.
+   */
+  static async #onStartRecoveryTest(_event, target) {
+    if ( !game.user.isGM || !CharacterSheet.#takesStress(this.actor) ) return;
+    const setId = CharacterSheet.#setIdOf(target);
+    const row = target.closest("[data-pool-trait-id]");
+    const typeId = row?.dataset.poolTraitId;
+    const track = target.dataset.track;
+    const size = Number(target.dataset.size);
+    if ( !setId || !typeId || !["stress", "trauma"].includes(track) ) return;
+    const name = target.dataset.typeName ?? "";
+    await startRecoveryTest({ track, actorKey: this.actor.uuid, setId, typeId }, size, `${this.actor.name}: ${name}`, { beside: this });
   }
 
   /** The PC's owner pushes one stress type into their own pool for 1 PP (Pushing Stress, MOD, p. 40). */

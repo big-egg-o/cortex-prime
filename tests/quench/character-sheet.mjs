@@ -485,6 +485,23 @@ export function registerCharacterSheetBatch(quench) {
           }
           assert.notExists(sheet.element.querySelector(`[data-set-id="${stress.id}"] [data-action="recoverTrack"]`));
           assert.exists(sheet.element.querySelector(`[data-set-id="${trauma.id}"] [data-action="recoverTrack"][data-track="trauma"]`));
+
+          // A recovery test from the trauma row (#105): the GM's pool becomes d8 d8 plus that die.
+          const poolBefore = game.user.getFlag(SYSTEM_ID, "pool") ?? [];
+          try {
+            sheet.element.querySelector(`[data-set-id="${trauma.id}"] [data-action="startRecoveryTest"]`).click();
+            const start = Date.now();
+            while ( ((game.user.getFlag(SYSTEM_ID, "pool") ?? []).length !== 3) && ((Date.now() - start) < 2000) ) {
+              await new Promise(resolve => { setTimeout(resolve, 20); });
+            }
+            const pool = game.user.getFlag(SYSTEM_ID, "pool") ?? [];
+            assert.deepEqual(pool.map(d => [d.size, d.source.kind]), [[8, "difficulty"], [8, "difficulty"], [8, "recovery"]]);
+            assert.equal(pool[2].source.traitId, `trauma:${trauma.id}:${trauma.traits[0].id}`);
+            assert.equal(pool[2].source.actorId, actor.uuid);
+          } finally {
+            await game.user.setFlag(SYSTEM_ID, "pool", poolBefore);
+            foundry.applications.instances.get("cortex-prime-pool-builder")?.close();
+          }
         });
 
         it("saves and applies a distinction's highlights once from the PC edit sheet", async () => {

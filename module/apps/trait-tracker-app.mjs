@@ -17,6 +17,7 @@ import {
   getTraitStore, markedFactsOf, notifyTraitStoreResult, relationshipActorFacts, sendTraitStoreRequest
 } from "../assets/trait-store.mjs";
 import { traitSetById } from "../rules/game-config.mjs";
+import { startRecoveryTest } from "./pool-builder.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const APP_ID = "cortex-prime-trait-tracker";
@@ -113,6 +114,7 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
       editNote: (_e, t) => TraitTrackerApp.#editNote(t.dataset.traitId),
       assign: (_e, t) => TraitTrackerApp.#assign(t.dataset.traitId),
       makeSignature: (_e, t) => TraitTrackerApp.makeSignatureAsset(t.dataset.traitId),
+      startRecovery: (_e, t) => TraitTrackerApp.startRecovery(t.dataset.traitId),
       addComplication: () => TraitTrackerApp.#add("complication"),
       addAsset: () => TraitTrackerApp.#add("asset"),
       restfulScene: TraitTrackerApp.#restfulScene,
@@ -151,6 +153,19 @@ export default class TraitTrackerApp extends HandlebarsApplicationMixin(Applicat
   /** @returns {object|undefined} the stored trait with this id */
   static #trait(traitId) {
     return getTraitStore().traits.find(t => t.id === traitId);
+  }
+
+  /**
+   * Starts a recovery test on a complication (Recovering from Complications, pp. 37–38; #105): the
+   * GM's pool gets d8 d8 and the complication's die, a d12 for one past d12.
+   * @param {string} traitId
+   * @returns {Promise<boolean>} whether the pool was set
+   */
+  static async startRecovery(traitId) {
+    const trait = TraitTrackerApp.#trait(traitId);
+    if ( !trait || (trait.kind !== "complication") ) return false;
+    const actorKey = trait.holder?.kind === "actor" ? trait.holder.actorId : null;
+    return startRecoveryTest({ track: "complication", actorKey, traitId }, trait.dice[0], trait.name);
   }
 
   static async #remove(traitId) {
