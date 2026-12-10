@@ -65,6 +65,17 @@ it as a draft for the GM to review and **Save**.
 | Stress from a test or contest card | With Stress on, the GM's **Apply consequence** dialog also lists the PC's stress types. Pick one to give the harm as stress of the offered die instead of a complication. A PC with a stress type who would be taken out doesn't pay 1 PP to stay in: the card's **Take stress instead** button costs nothing, and the dialog then offers that harm as stress first. Past d12 the PC is stressed out and gains trauma of the same name. If that trauma type is missing, nothing is written. |
 | Recovering stress and trauma | Roll fitting traits against d8 d8 plus the die, then the GM clicks **Recover** on that stress or trauma type in the PC's play sheet and enters the result. Beaten stress is removed by a larger effect die and otherwise steps down once. Beaten trauma steps down once, whatever the effect die. A failed test changes nothing, but each hitch steps the die up; trauma past d12 takes the PC out of the game. On a beaten test with a hitch, the sheet reminds the GM of the optional new harm for 1 PP. Your own d4 trauma goes into your own pool and earns 1 PP, like d4 stress. |
 
+## Action Order in combat
+
+Combats use Action Order (Handbook p. 98) instead of initiative, so there is nothing to roll.
+After **Begin Combat**, the GM clicks the hand-off button on the combatant who goes first. On each
+turn, the GM or the owner of the combatant whose turn it is clicks the hand-off button on whoever
+acts next. Only those who haven't acted this round can be picked, and those who have acted are
+greyed out with a check mark. Once everyone has acted, the last to act picks who opens the next
+round, themselves included. Defeated combatants are skipped. The line under the tracker says whose
+pick it is. **End Combat** ends the order. While the order runs, tests and contests use the usual
+cards.
+
 ## Development
 
 Specs, decisions and the development environment guide live in the Outline collection
