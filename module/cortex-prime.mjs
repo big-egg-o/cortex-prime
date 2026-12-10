@@ -26,6 +26,7 @@ import { startContestContextOption } from "./contest/start-dialog.mjs";
 import GameConfigApp from "./apps/game-config-app.mjs";
 import CharacterSheet from "./apps/character-sheet.mjs";
 import CortexActor, { retireClassicCharacters } from "./documents/actor.mjs";
+import { registerTakenOutMarks } from "./combat/taken-out.mjs";
 
 /** The package id, as declared in system.json. */
 export const SYSTEM_ID = "cortex-prime";
@@ -76,6 +77,7 @@ Hooks.once("init", () => {
     ActorTraitsApp.refresh();
   });
   registerTraitStore();
+  registerTakenOutMarks();
   Hooks.on("cortexPrimeTraitsChanged", () => {
     TraitTrackerApp.refresh();
     ActorTraitsApp.refresh();

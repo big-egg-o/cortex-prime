@@ -42,6 +42,16 @@ To roll back, stop Foundry, restore the previous system version, and restore the
 pre-upgrade world backup in Setup. A world restore returns play and world settings to the time
 of that backup.
 
+## Taken out in combat
+
+When a character is taken out, the GM's client marks it defeated in every combat and gives it
+Foundry's defeated status, which shows on its tokens. This covers a complication past d12, a
+stressed-out or out-of-the-game character, an extra taken out by stress and a mob or boss that
+has lost its last die. Coming back clears both marks: **Back for a new scene**, a restful scene,
+**Reinstate**, recovery, or a complication stepped down or removed. A take-out from losing a test
+or contest stays on its card, so the GM marks that one in the tracker by hand. Marks the GM sets
+or clears by hand stay until the character's state changes again.
+
 ## Optional mods
 
 Open **Game Settings → Cortex Prime → Configure trait sets and actor kinds** to choose mods for the world. Each
