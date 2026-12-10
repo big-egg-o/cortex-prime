@@ -181,14 +181,32 @@ describe("hitches into the doom pool (Doom Pool (MOD), Handbook p. 32)", () => {
     expect(result.rolled[0].state).toBe("hitch-activated");
   });
 
-  it("refuses without the mod, a second doom allocation and a botch", () => {
+  it("refuses without the mod and a second doom allocation", () => {
     expect(doom(roll("d10:1", "d8:6"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], null))
       .toEqual({ ok: false, code: "DOOM_POOL_OFF" });
     expect(doom(roll("d10:1", "d8:1", "d6:4"), [
       { hitchIds: ["r0"], target: { kind: "doom" } }, { hitchIds: ["r1"], target: { kind: "doom" } }
     ], [6])).toEqual({ ok: false, code: "DUPLICATE_TARGET" });
-    expect(doom(roll("d10:1"), [{ hitchIds: ["r0"], target: { kind: "doom" } }], [6]))
-      .toEqual({ ok: false, code: "RULING_PENDING" });
+  });
+
+  it("RQ-079: a botch feeds the doom pool with every die, stepped per further hitch, for no PP", () => {
+    const added = doom(roll("d6:1", "d8:1", "d4:1"), [{ hitchIds: ["r0", "r1", "r2"], target: { kind: "doom" } }], [6, 6]).value;
+    expect(added.doom).toEqual([6, 6, 12]);
+    expect(added.ppLines).toEqual([]);
+    expect(added.complications).toEqual([]);
+    expect(added.rolled.map(d => d.state)).toEqual(["hitch-activated", "hitch-activated", "hitch-activated"]);
+    const stepped = doom(roll("d6:1", "d8:1"), [{ hitchIds: ["r0", "r1"], target: { kind: "doom", stepSize: 8 } }], [6, 8]).value;
+    expect(stepped.doom).toEqual([6, 12]);
+    expect(stepped.ppLines).toEqual([]);
+  });
+
+  it("RQ-079: a botch into the doom pool still uses every die, and can't step past d12", () => {
+    expect(doom(roll("d6:1", "d8:1"), [{ hitchIds: ["r1"], target: { kind: "doom" } }], [6]))
+      .toEqual({ ok: false, code: "BOTCH_ONE_COMPLICATION" });
+    expect(doom(roll("d10:1", "d8:1", "d6:1"), [{ hitchIds: ["r0", "r1", "r2"], target: { kind: "doom" } }], [6]))
+      .toEqual({ ok: false, code: "DOOM_D12_STEP" });
+    expect(doom(roll("d8:1"), [{ hitchIds: ["r0"], target: { kind: "doom", stepSize: 6 } }], [6]))
+      .toEqual({ ok: false, code: "DOOM_STEP_SMALLER" });
   });
 
   it("RQ-065: two d6 hitches add a d8, for one PP", () => {

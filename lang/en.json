@@ -765,6 +765,7 @@
       "StartSessionHint": "Raises each assigned PC below 1 PP to 1 and starts the doom pool. The bank isn't filled while the Doom Pool mod is on.",
       "StepFromHitch": "Doom pool: step up a {die}",
       "FromHitchHint": "Doom pool: the largest chosen hitch adds a die of its size, or steps up a doom die of that size or larger. Each further hitch steps it once more. Once per roll, for 1 PP.",
+      "FromBotchHint": "Doom pool, instead of the free complication: the largest die adds a die of its size, or steps up a doom die of that size or larger, and every other die steps it once more. A botch pays no PP.",
       "PoolDie": "Doom {die}"
     },
     "PlotPoints": {

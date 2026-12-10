@@ -368,7 +368,8 @@ function markUsed(rolled, used) {
  * feeds the pool instead of a complication through doomFromHitch: the largest chosen hitch die adds
  * a die of its size, or steps up the doom die of size `stepSize`, and each further hitch steps it
  * once more (RQ-065 A, RQ-066 A). One doom allocation per roll (DUPLICATE_TARGET), and the roller
- * gains one HITCH_DOOM for it. A botch can't feed the pool (RULING_PENDING): no ruling covers it.
+ * gains one HITCH_DOOM for it. On a botch the GM may feed the pool instead of making the free
+ * complication (RQ-079 A): one allocation of every die, stepped the same way, and no PP.
  * Without `doom`, DOOM_POOL_OFF.
  * @param {{rolled: import("./types.mjs").RolledDie[], side: "player"|"gm", allocations: {hitchIds: string[],
  *   target: {kind: "new", id: string, name: string, holder: TraitHolder} | {kind: "existing", traitId: string}
@@ -449,7 +450,6 @@ export function applyHitches(input) {
   }
 
   const { botch } = evaluate(input.rolled);
-  if ( botch && doom ) return fail("RULING_PENDING");
   if ( botch && (input.allocations.length > 0) ) {
     const all = input.allocations.length === 1 && input.allocations[0].hitchIds.length === input.rolled.length;
     if ( !all ) return fail("BOTCH_ONE_COMPLICATION");

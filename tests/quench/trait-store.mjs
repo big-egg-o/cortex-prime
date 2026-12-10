@@ -344,6 +344,23 @@ export function registerTraitStoreBatch(quench) {
           assert.deepEqual(several.system.pp.otherLines.map(l => [l.reason, l.label]), [["HITCH_DOOM", "d12"]]);
           assert.deepEqual(await feed(["d1"], null, true), { ok: false, code: "DUPLICATE_TARGET" });
         });
+
+        it("RQ-079 A: a botch feeds the doom pool with every die and pays no PP", async () => {
+          const draft = getGameConfig();
+          draft.mods.doomPool = { enabled: true };
+          assert.isTrue((await setGameConfig(draft)).ok);
+          await game.settings.set(SYSTEM_ID, DOOM_POOL_SETTING, [6, 6]);
+          const pc = await createActor("pc", "Ana", { plotPoints: 0 });
+          const botch = await rollCard([customDie("d1", 8), customDie("d2", 6)], [1, 1], pc);
+          const result = await sendTraitStoreRequest("activateHitches", {
+            messageId: botch.id, allocations: [{ hitchIds: ["d1", "d2"], target: { kind: "doom" } }], finish: true
+          });
+          assert.isTrue(result.ok, result.code);
+          assert.deepEqual(getDoomPool(), [6, 6, 10]);
+          assert.deepEqual(botch.system.rolled.map(d => d.state), ["hitch-activated", "hitch-activated"]);
+          assert.deepEqual(botch.system.pp.otherLines, []);
+          assert.equal(pc.system.plotPoints, 0);
+        });
       });
 
       describe("pushed stress (Pushing Stress, MOD, p. 40; RQ-071 A)", () => {
