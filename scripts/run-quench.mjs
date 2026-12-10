@@ -82,8 +82,9 @@ async function main() {
 }
 
 /**
- * Prints one line per test and a totals line.
- * @param {{stats: object, tests: {title: string, fullTitle: string, err: object}[]}} result
+ * Prints one line per test, one per failing hook, and a totals line.
+ * @param {{stats: object, tests: {title: string, fullTitle: string, err: object}[],
+ *   failures?: {fullTitle: string, err: object}[]}} result
  * @returns {boolean} true if anything failed
  */
 function printSummary(result) {
@@ -99,6 +100,16 @@ function printSummary(result) {
     const status = failed ? "FAIL" : pending.has(test.fullTitle) ? "skip" : "pass";
     console.log(`${status}  ${batch}  ${test.title}`);
     if ( failed ) console.log(`      ${test.err.message}`);
+  }
+
+  // A failing before/after hook counts in stats.failures but isn't one of the tests. Mocha's JSON
+  // report lists it under failures with a title such as '"after all" hook', so print it by name.
+  const failedTests = new Set(tests.filter(test => test.err?.message).map(test => test.fullTitle));
+  for ( const failure of result.failures ?? [] ) {
+    if ( failedTests.has(failure.fullTitle) ) continue;
+    anyFailed = true;
+    console.log(`FAIL  hook  ${failure.fullTitle}`);
+    console.log(`      ${failure.err?.message ?? "(no message)"}`);
   }
 
   console.log(`\n${stats.passes} passed, ${stats.failures} failed, ${stats.pending} pending (${stats.tests} total)`);
