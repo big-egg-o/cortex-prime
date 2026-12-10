@@ -30,6 +30,7 @@ import { registerRerollBatch } from "./reroll.mjs";
 import { registerRetireCharacterBatch } from "./retire-character.mjs";
 import { registerSelectionBatch } from "./selection.mjs";
 import { registerSheetPoolBatch } from "./sheet-pool.mjs";
+import { registerTakenOutBatch } from "./taken-out.mjs";
 import { registerTraitStoreBatch } from "./trait-store.mjs";
 
 /**
@@ -61,6 +62,7 @@ export function registerQuenchBatches(quench) {
   registerPlotPointsBatch(quench);
   registerTraitStoreBatch(quench);
   registerRetireCharacterBatch(quench);
+  registerTakenOutBatch(quench);
 
   quench.registerBatch(
     "cortex-prime.smoke",

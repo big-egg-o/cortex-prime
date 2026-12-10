@@ -129,6 +129,21 @@ async function nextRenderOrNow(sheet) {
 }
 
 /**
+ * Clicks a control on the sheet and waits for the actor's update and then a render after it. A
+ * render that lands before the update (say, from a status effect another hook toggled) doesn't count.
+ * @param {foundry.applications.api.ApplicationV2} sheet
+ * @param {Actor} actor
+ * @param {string} selector
+ * @returns {Promise<void>}
+ */
+async function clickAndSettle(sheet, actor, selector) {
+  const updated = nextUpdate(actor);
+  sheet.element.querySelector(selector).click();
+  await updated;
+  await nextRenderOrNow(sheet);
+}
+
+/**
  * Waits for the next stored update of an actor.
  * @param {Actor} actor
  * @returns {Promise<object>} the update's changes; rejects after WAIT_MS
@@ -303,9 +318,7 @@ export function registerCharacterSheetBatch(quench) {
           const original = dialog.input;
           const take = async incoming => {
             dialog.input = async () => ({ incoming: String(incoming) });
-            const rendered = nextRender(sheet);
-            sheet.element.querySelector(`[data-set-id="${stress.id}"] [data-action="takeStress"]`).click();
-            await rendered;
+            await clickAndSettle(sheet, actor, `[data-set-id="${stress.id}"] [data-action="takeStress"]`);
           };
           try {
             await take(8);
@@ -326,9 +339,7 @@ export function registerCharacterSheetBatch(quench) {
           assert.isTrue(stored[stress.id].entries[0].takenOut);
           assert.deepEqual(stored[trauma.id].entries.map(e => e.dice), [[10]]);
           assert.exists(sheet.element.querySelector(".cp-harm-notice"));
-          const rendered = nextRender(sheet);
-          sheet.element.querySelector('[data-action="endStressedOut"]').click();
-          await rendered;
+          await clickAndSettle(sheet, actor, '[data-action="endStressedOut"]');
           assert.notProperty(storedSystem(actor).traits[stress.id].entries[0], "takenOut");
           assert.deepEqual(storedSystem(actor).traits[stress.id].entries[0].dice, [12]);
           assert.notExists(sheet.element.querySelector(".cp-harm-notice"));
