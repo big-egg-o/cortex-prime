@@ -55,7 +55,7 @@ function unpricedTraitsSchema() {
   };
 }
 
-/** @returns {Record<string, import("../../../reference/foundry-14.369/common/data/fields.mjs").DataField>} */
+/** @returns {Record<string, import("../../../reference/foundry-14.371/common/data/fields.mjs").DataField>} */
 function dieSourceSchema() {
   return {
     kind: new StringField({ required: true, blank: false }),

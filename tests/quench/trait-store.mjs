@@ -139,7 +139,10 @@ export function registerTraitStoreBatch(quench) {
 
       describe("the GM handler", () => {
         it("refuses a tracker action from a player and a player's action for a character they don't own", async () => {
-          const player = { id: "quenchPlayer0000", isGM: false, name: "Player" };
+          // A real User (not saved): Foundry's ownership check calls its methods
+          const player = new User.implementation({
+            _id: "quenchPlayer0000", name: "Player", role: CONST.USER_ROLES.PLAYER
+          });
           const pc = await createActor("pc", "Ana", { plotPoints: 2 });
           const before = getTraitStore().revision;
           let result = await handleTraitStoreQuery(request("addComplication", {
