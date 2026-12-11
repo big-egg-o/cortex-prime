@@ -7,12 +7,16 @@
  * Default paths: `~/FoundryDev/app` and `~/FoundryDev/userdata` (Windows: `D:\FoundryDev\…`).
  * Override them with the FOUNDRY_DEV_APP / FOUNDRY_DEV_DATA environment variables.
  *
+ * Foundry runs on the Node.js in `~/FoundryDev/node` if there is one (an unpacked nodejs.org
+ * archive, for when the system's Node.js is too old), else on the one running this script.
+ * FOUNDRY_DEV_NODE names another executable.
+ *
  * Usage:   npm run foundry [-- --world <id>] [-- --port <n>]
  *          node scripts/dev-foundry.mjs --world cp-tests
  * @module scripts/dev-foundry
  */
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -39,10 +43,16 @@ if ( !existsSync(main) ) {
   process.exit(1);
 }
 
-// Foundry 14.369 declares engines.node ">=24.13.1 <25.0.0"
-const [major, minor, patch] = process.versions.node.split(".").map(Number);
-if ( (major !== 24) || (minor < 13) || ((minor === 13) && (patch < 1)) ) {
-  console.error(`Foundry V14 requires Node.js 24.x (>=24.13.1); found v${process.versions.node}.`);
+const localNode = join(DEFAULT_ROOT, "node", ...(process.platform === "win32" ? ["node.exe"] : ["bin", "node"]));
+const nodePath = process.env.FOUNDRY_DEV_NODE || (existsSync(localNode) ? localNode : process.execPath);
+const nodeVersion = execFileSync(nodePath, ["--version"], { encoding: "utf8" }).trim().replace(/^v/, "");
+
+// Foundry 14.371 declares engines.node ">=24.22.3 <25.0.0 || >=26.13.1 <27.0.0"
+const [major, minor, patch] = nodeVersion.split(".").map(Number);
+const atLeast = (m, p) => (minor > m) || ((minor === m) && (patch >= p));
+if ( !((major === 24) && atLeast(22, 3)) && !((major === 26) && atLeast(13, 1)) ) {
+  console.error(`Foundry 14.371 requires Node.js 24.x (>=24.22.3) or 26.x (>=26.13.1); found v${nodeVersion} at ` +
+    `${nodePath}. Unpack a newer one from nodejs.org into ${join(DEFAULT_ROOT, "node")}.`);
   process.exit(1);
 }
 
@@ -62,10 +72,10 @@ if ( values.world ) nodeArgs.push(`--world=${values.world}`);
 
 console.log(`Dev Foundry  : ${appPath}`);
 console.log(`User data    : ${dataPath}`);
-console.log(`Node.js      : v${process.versions.node}`);
+console.log(`Node.js      : v${nodeVersion}`);
 console.log(`URL          : http://localhost:${values.port}   (Ctrl+C to stop)`);
 
-const child = spawn(process.execPath, nodeArgs, { stdio: "inherit" });
+const child = spawn(nodePath, nodeArgs, { stdio: "inherit" });
 for ( const signal of ["SIGINT", "SIGTERM"] ) process.on(signal, () => child.kill(signal));
 child.on("exit", code => process.exit(code ?? 0));
 

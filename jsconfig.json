@@ -9,14 +9,14 @@
     "skipLibCheck": true,
     "noEmit": true,
     "paths": {
-      "@client/*": ["./reference/foundry-14.369/client/*"],
-      "@common/*": ["./reference/foundry-14.369/common/*"]
+      "@client/*": ["./reference/foundry-14.371/client/*"],
+      "@common/*": ["./reference/foundry-14.371/common/*"]
     }
   },
   "include": [
     "module/**/*.mjs",
     "tests/**/*.mjs",
-    "reference/foundry-14.369/client/global.d.mts",
-    "reference/foundry-14.369/common/global.d.mts"
+    "reference/foundry-14.371/client/global.d.mts",
+    "reference/foundry-14.371/common/global.d.mts"
   ]
 }
