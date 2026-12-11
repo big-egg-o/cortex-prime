@@ -1,11 +1,22 @@
 # Cortex Prime for Foundry VTT
 
-A game system implementing the Cortex Prime rules for Foundry Virtual Tabletop **V14**.
+An unofficial game system for playing Cortex Prime in Foundry Virtual Tabletop **V14**.
 
-The development version supports configurable trait sets, PC and GMC sheets, and chat cards for
-dice pools, tests and contests. Players can settle plot point gains and spends on roll cards.
-The GM can manage the bank, review balances, and track assets and complications during play.
-The system is still in development, and world data may change between releases.
+You build your game's trait sets and actor kinds in the world settings, and the PC and GMC sheets,
+the pool builder and the chat cards follow that configuration. Highlights:
+
+- Configurable trait sets (distinctions, attributes, skills, roles and your own), with SFX,
+  sub-traits, statements and per-set options.
+- A pool builder fed from sheets, assets, complications and the scene, with plot point costs shown
+  before you roll.
+- Roll cards that pick total and effect dice, track hitches and opportunities, and handle tests and
+  contests between players and the GM.
+- Plot points for players and the GM's bank, assets and complications, stress and trauma, the doom
+  pool and other optional mods, each behind its own switch.
+- Action Order in combat instead of initiative.
+
+The rules are not included: you need your own copy of the Cortex Prime Game Handbook to play.
+The system is in active development, so back up your worlds before updating.
 
 ## Installing
 
@@ -18,9 +29,7 @@ https://github.com/big-egg-o/cortex-prime/releases/latest/download/system.json
 Foundry then offers updates whenever a newer release is published. Each release lists its
 changes on the [releases page](https://github.com/big-egg-o/cortex-prime/releases).
 
-## Trying the character sheets
-
-These sheets are on `main` and not yet in a release.
+## Characters
 
 Back up the world in Foundry Setup before opening it with this version. In a test world, use
 **Create Actor → Player character** or **GMC**. **Game Configuration → Layout for all player
@@ -94,11 +103,28 @@ round, themselves included. Defeated combatants are skipped. The line under the 
 pick it is. **End Combat** ends the order. While the order runs, tests and contests use the usual
 cards.
 
+## Known limitations
+
+- English only.
+- No compendium content: you set up your game's trait sets and characters yourself.
+- Not yet built: Hero Dice, Crisis Pools, Life Points, Scale, Action-Based Resolution and Shaken
+  and Stricken. Starting Plot Points supports only the additive variant, and some Specialties
+  variants are not built.
+- A take-out from losing a test or contest is not marked in the combat tracker automatically.
+- The doom pool is not used by the GM's bank yet.
+- In Foundry V14 (seen on 14.369), an unlinked token that still has its actor's name can lose
+  earlier changes to its actor after a reload. This is a Foundry issue; renaming the token avoids it.
+
+## Reporting problems
+
+Please open an issue on the [issue tracker](https://github.com/big-egg-o/cortex-prime/issues) with
+your Foundry version, the system version, and the steps that lead to the problem.
+
 ## Development
 
-Specs, decisions and the development environment guide live in the Outline collection
-"Cortex Prime to Foundry VTT". Local-only reference material (handbook, Foundry client
-source) goes in `reference/`, which is git-ignored and never committed.
+You need Node.js 24. `npm ci` installs the tools, `npm run lint` checks the code and `npm test` runs
+the unit tests. The game rules live in `module/rules/` as plain functions with no Foundry
+dependency; the sheets, apps and chat cards call into them.
 
 ## License
 
